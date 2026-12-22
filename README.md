@@ -4,16 +4,22 @@ A small Windows tray app that runs beside Plex Media Server. It backs Plex up on
 scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with
 [StormAmp](https://github.com/StormAmp/StormAmp) when that's installed too, but doesn't need it.
 
+![The Status tab: each kind of backup, when it last ran and when it runs next](docs/screenshots/status.png)
+
 | Backup | What's in it | To start with |
 |---|---|---|
 | Everything | Plex's whole data folder and its registry settings | First Tuesday of the month, 5 am, newest 4 kept |
 | Databases | Libraries, watch history, playlists (and the registry settings) | Every Sunday, 5 am, newest 8 kept |
 | Playlists | Each playlist as a CSV and an M3U8 file, or just one of those | Every day, 4 am, newest 30 kept, **only without StormAmp** |
 
+![The Backups tab: every backup in the folder, its size and how it went](docs/screenshots/backups.png)
+
 ## Jobs
 
 What's running now (each file being given stereo sound, how far it's got, since when) and what's waiting: a backup that's
 due, the next scheduled backups and night of stereo sound, and the next files in the order they'll be done.
+
+![The Jobs tab in dark mode: three films being given stereo sound, then the backups and films waiting](docs/screenshots/jobs-dark.png)
 
 ## Stereo Sound
 
@@ -21,6 +27,8 @@ Films and episodes whose sound is surround get one more track: stereo, with the 
 down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffmpeg.org): the setup can download it
 (a tick box, shown when ffmpeg isn't found already), or one that's installed is found by itself, or choose its folder.
 Off until it's turned on.
+
+![The Stereo Sound tab: how many are done and to do, the hours it runs, which libraries, and the sound settings](docs/screenshots/stereo-sound.png)
 
 - **Which tracks.** The one that plays first, if it's surround; and English, if it's there only in surround.
 - **English first** (can be turned off): in the files it does, English is put first and is the one that plays by default.
@@ -41,6 +49,8 @@ Off until it's turned on.
 - A power cut part way through is put right at the next start.
 
 ## Good to know
+
+![The Settings tab: the backup folder, how often each kind runs and how many are kept](docs/screenshots/settings.png)
 
 - **Plex keeps running.** Its databases are copied with SQLite's own backup functions, so each copy is from a single
   moment even while Plex writes. Each copy is then checked with Plex's own SQLite. Stop Plex While Copying is there in
