@@ -84,3 +84,7 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
   never touch the real one, its registry key or StormAmp's.
 - `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings.
+
+## Licence
+
+GNU Affero General Public License v3.0, the same as StormAmp. See [LICENSE](LICENSE).
