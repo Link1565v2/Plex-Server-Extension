@@ -41,12 +41,17 @@ SetupIconFile=src\app.ico
 UninstallDisplayIcon={app}\PlexServerExtension.exe
 CloseApplications=no
 WizardStyle=modern
+; (for the zip ffmpeg comes in)
+ArchiveExtraction=full
 
 [Tasks]
 Name: startmenu; Description: "Put Plex Server Extension in the Start menu"
 Name: desktopicon; Description: "Put Plex Server Extension on the desktop"; Flags: unchecked
 
 Name: "startup"; Description: "Start Plex Server Extension with Windows (in the tray)"
+
+; Only offered when no ffmpeg is found already. A Windows build from gyan.dev, checked against the hash it publishes.
+Name: "ffmpeg"; Description: "Download ffmpeg, for Stereo Sound (about 115 MB, from gyan.dev)"; Check: NoFFmpeg
 
 [Files]
 Source: "dist\PlexServerExtension.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -57,6 +62,9 @@ Type: filesandordirs; Name: "{app}\matching"
 Type: files; Name: "{app}\PlexBackup.exe"
 Type: files; Name: "{userprograms}\Plex Backup.lnk"
 Type: files; Name: "{userdesktop}\Plex Backup.lnk"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\ffmpeg"
 
 [Icons]
 Name: "{userprograms}\Plex Server Extension"; Filename: "{app}\PlexServerExtension.exe"; Tasks: startmenu
@@ -73,8 +81,76 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+  FFmpegZip = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip';
+
 var
   WasClosed, Updating, TasksSeen: Boolean;
+
+// No ffmpeg (with ffprobe) where the app would find one: its own folder, PATH, or winget's.
+function NoFFmpeg: Boolean;
+var
+  F: TFindRec;
+begin
+  Result := True;
+#ifdef OfferFFmpeg
+  Exit;  // (a test build: offered even where ffmpeg's found)
+#endif
+  Result := False;
+  if FileExists(ExpandConstant('{app}\ffmpeg\ffprobe.exe')) or FileExists(ExpandConstant('{app}\ffprobe.exe')) then Exit;
+  if (FileSearch('ffmpeg.exe', GetEnv('PATH')) <> '') and (FileSearch('ffprobe.exe', GetEnv('PATH')) <> '') then Exit;
+  if FindFirst(ExpandConstant('{localappdata}\Microsoft\WinGet\Packages\*FFmpeg*'), F) then begin FindClose(F); Exit; end;
+  Result := True;
+end;
+
+function OnDownload(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
+begin
+  if ProgressMax > 0 then
+  begin
+    WizardForm.StatusLabel.Caption := Format('Downloading ffmpeg: %d of %d MB', [Integer(Progress div 1048576), Integer(ProgressMax div 1048576)]);
+    WizardForm.ProgressGauge.Position := Integer(Progress * WizardForm.ProgressGauge.Max div ProgressMax);
+  end;
+  Result := True;
+end;
+
+// Into {app}\ffmpeg: ffmpeg.exe, ffprobe.exe and its licence. If it can't be had, the app is installed anyway, and says so.
+procedure GetFFmpeg;
+var
+  Sha, Tmp, Bin: String;
+  Got: AnsiString;
+  F: TFindRec;
+begin
+  Tmp := ExpandConstant('{tmp}');
+  try
+    WizardForm.StatusLabel.Caption := 'Downloading ffmpeg…';
+    DownloadTemporaryFile(FFmpegZip + '.sha256', 'ffmpeg.sha256', '', @OnDownload);
+    if not LoadStringFromFile(Tmp + '\ffmpeg.sha256', Got) then RaiseException('its hash couldn''t be read');
+    Sha := Lowercase(Copy(Trim(String(Got)), 1, 64));
+    if Length(Sha) <> 64 then RaiseException('its hash isn''t one');
+    DownloadTemporaryFile(FFmpegZip, 'ffmpeg.zip', Sha, @OnDownload);
+    WizardForm.StatusLabel.Caption := 'Unpacking ffmpeg…';
+    ExtractArchive(Tmp + '\ffmpeg.zip', Tmp + '\ffmpeg', '', True, nil);
+    Bin := '';
+    if FindFirst(Tmp + '\ffmpeg\*', F) then
+    try
+      repeat
+        if (F.Name <> '.') and (F.Name <> '..') and FileExists(Tmp + '\ffmpeg\' + F.Name + '\bin\ffprobe.exe') then Bin := Tmp + '\ffmpeg\' + F.Name;
+      until (Bin <> '') or not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+    if Bin = '' then RaiseException('ffmpeg.exe isn''t in what was downloaded');
+    ForceDirectories(ExpandConstant('{app}\ffmpeg'));
+    if not (FileCopy(Bin + '\bin\ffmpeg.exe', ExpandConstant('{app}\ffmpeg\ffmpeg.exe'), False)
+        and FileCopy(Bin + '\bin\ffprobe.exe', ExpandConstant('{app}\ffmpeg\ffprobe.exe'), False)) then RaiseException('it couldn''t be put in the app''s folder');
+    FileCopy(Bin + '\LICENSE', ExpandConstant('{app}\ffmpeg\LICENSE.txt'), False);
+    Log('ffmpeg downloaded');
+  except
+    Log('ffmpeg: ' + GetExceptionMessage);
+    if not WizardSilent then
+      MsgBox('ffmpeg couldn''t be downloaded (' + GetExceptionMessage + ').' + #13#10#13#10 +
+        'Plex Server Extension is installed. For Stereo Sound, run this setup again later, or install ffmpeg and choose its folder on the Stereo Sound page.', mbInformation, MB_OK);
+  end;
+end;
 
 function StartsNow: Boolean;
 begin
@@ -101,6 +177,7 @@ var
   Wanted: Boolean;
 begin
   if CurStep <> ssPostInstall then Exit;
+  if WizardIsTaskSelected('ffmpeg') then GetFFmpeg;
   // (a silent update asks nothing, so it stays as it was)
   if Updating and not TasksSeen then Wanted := StartsNow else Wanted := WizardIsTaskSelected('startup');
   if Wanted then

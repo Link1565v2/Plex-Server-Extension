@@ -99,7 +99,7 @@ public static class Stereo
     {
         static bool Has(string d) => !string.IsNullOrWhiteSpace(d) && File.Exists(Path.Combine(d, "ffmpeg.exe")) && File.Exists(Path.Combine(d, "ffprobe.exe"));
         if (!string.IsNullOrWhiteSpace(chosen)) return Has(chosen) ? chosen : null;
-        var places = new List<string> { AppContext.BaseDirectory };
+        var places = new List<string> { Path.Combine(AppContext.BaseDirectory, "ffmpeg"), AppContext.BaseDirectory };   // (the setup can put one in ffmpeg)
         foreach (var target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
             places.AddRange((Environment.GetEnvironmentVariable("PATH", target) ?? "").Split(';').Select(p => p.Trim().Trim('"')));
         if (places.FirstOrDefault(Has) is string found) return found;
@@ -288,8 +288,14 @@ public static class Stereo
 
     static (List<string> video, List<string> audio) Hashes(string text)
     {
-        var l = text.Split('\n').Select(x => x.Trim().Split(',')).Where(x => x.Length == 3).ToList();
-        return (l.Where(x => x[1] == "v").Select(x => x[2]).ToList(), l.Where(x => x[1] == "a").Select(x => x[2]).ToList());
+        // Up to ffmpeg 8: "0,v,MD5=<hash>". From 9: "#media_type 0: video" lines, then "0, <size>, <hash>".
+        var lines = text.Split('\n').Select(x => x.Trim()).ToList();
+        var kinds = new Dictionary<string, string>();
+        foreach (var x in lines.Where(x => x.StartsWith("#media_type ")))
+            if (x[12..].Split(':', 2) is [var n, var k]) kinds[n.Trim()] = k.Trim() switch { "video" => "v", "audio" => "a", var o => o };
+        var l = lines.Where(x => !x.StartsWith('#')).Select(x => x.Split(',').Select(p => p.Trim()).ToArray()).Where(x => x.Length >= 3)   // (9 can add side data after: ", S=1, <size>, <hash>")
+            .Select(x => x[1] is "v" or "a" ? (kind: x[1], hash: x[2].Replace("MD5=", "")) : (kind: kinds.GetValueOrDefault(x[0], ""), hash: x[2])).ToList();
+        return (l.Where(x => x.kind == "v").Select(x => x.hash).ToList(), l.Where(x => x.kind == "a").Select(x => x.hash).ToList());
     }
 
     /// <summary>Null when the new file is the original and the new tracks; else what's wrong.</summary>

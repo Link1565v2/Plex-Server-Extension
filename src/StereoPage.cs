@@ -108,7 +108,7 @@ partial class MainForm
     bool SaveStereo()
     {
         string tools = stTools.Text.Trim().Trim('"');
-        if (Stereo.FindTools(tools) == null && (tools != "" || stNight.Checked)) { Msg.Show(this, tools == "" ? "ffmpeg isn't found on this PC. Install it, or choose its folder." : "ffmpeg.exe and ffprobe.exe aren't both in that folder.", "Stereo Sound", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+        if (Stereo.FindTools(tools) == null && (tools != "" || stNight.Checked)) { Msg.Show(this, tools == "" ? "ffmpeg isn't found. Run the setup again and tick Download ffmpeg, or install it and choose its folder." : "ffmpeg.exe and ffprobe.exe aren't both in that folder.", "Stereo Sound", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
         var shown = stLibs.Controls.OfType<CheckBox>().ToList();
         // (libraries that couldn't be shown now keep what was chosen for them)
         var skip = stSkipped.Where(k => shown.All(c => (string)c.Tag != k)).Concat(shown.Where(c => !c.Checked).Select(c => (string)c.Tag)).ToList();
