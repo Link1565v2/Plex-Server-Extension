@@ -1,7 +1,7 @@
 # Builds dist\ (PlexServerExtension.exe and its matching folder; needs the .NET 8 Desktop Runtime) and, with Inno Setup 6,
 # dist\PlexServerExtensionSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
 # committed there, and the small Python its installer uses, so both come from the StormAmp checkout.
-param([string]$StormAmp = (Join-Path (Split-Path $PSScriptRoot) 'StormAmp'))
+param([string]$StormAmp = (Join-Path (Split-Path $PSScriptRoot) 'StormAmp'), [switch]$NoRelease)
 $ErrorActionPreference = 'Stop'
 $v = ([xml](Get-Content "$PSScriptRoot\src\PlexBackup.csproj")).Project.PropertyGroup.Version
 dotnet publish "$PSScriptRoot\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o "$PSScriptRoot\dist" --nologo -v q
@@ -29,3 +29,6 @@ if (Test-Path $iscc) {
     if ($LASTEXITCODE) { throw 'The installer failed' }
 }
 Get-ChildItem "$PSScriptRoot\dist" | Format-Table Name, Length
+
+# A new version goes on GitHub as a release by itself (tools\release.ps1: once per version, committed work only).
+if (-not $NoRelease) { & "$PSScriptRoot\tools\release.ps1" }

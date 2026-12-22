@@ -80,6 +80,9 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 
 - `publish.ps1` makes `dist\PlexServerExtension.exe` and `dist\PlexServerExtensionSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
+  Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
+  (`tools\release.ps1`, which can also be run alone; `-DryRun` shows what it would do). It does nothing if anything is
+  not committed, and `publish.ps1 -NoRelease` skips it.
 - `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
   never touch the real one, its registry key or StormAmp's.
