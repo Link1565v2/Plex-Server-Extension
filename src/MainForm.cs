@@ -511,7 +511,7 @@ partial class MainForm : Form
             StopPlex = stopPlex.Checked, IncludeDated = dated.Checked, IncludeCache = cache.Checked, IncludeLogs = logs.Checked, NotifySuccess = notify.Checked, CleanAccess = cleanAccess.Checked,
             PlaylistFolder = lf, PlaylistCsv = asCsv.Checked, PlaylistM3u = asM3u.Checked, PlaylistPicks = new(picks), PlaylistNew = picksNew, KeepPlex = keepPlex.Checked, Stereo = now.Stereo
         };
-        // Newly covered Access backups are named before anything can happen to them. (The next good backup takes a place.)
+        // Newly covered external backups are named before anything can happen to them. (The next good backup takes a place.)
         if (next.CleanAccess && (!now.CleanAccess || now.Folder != f || next.KeepFull < now.KeepFull || next.KeepDatabase < now.KeepDatabase))
         {
             var going = new[] { Kind.Full, Kind.Database }.Where(k => next.For(k).Repeat != Repeat.Off).SelectMany(k => Backups.Extra(f, k, next.Keep(k) - 1, true)).Where(b => !b.Ours).ToList();

@@ -74,7 +74,7 @@ public class Settings
     public bool IncludeDated { get; set; } = true;       // Plex's own dated database copies, in a full backup
     public bool IncludeCache { get; set; } = true;
     public bool IncludeLogs { get; set; } = true;
-    public bool CleanAccess { get; set; }                // old backups made by Access count, and go, like its own
+    public bool CleanAccess { get; set; }                // old backups made externally count, and go, like its own
     public bool KeepPlex { get; set; }                   // Keep Plex Running
     public bool NotifySuccess { get; set; } = true;
 

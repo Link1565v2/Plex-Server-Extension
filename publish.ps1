@@ -1,8 +1,12 @@
 # Builds dist\ (PlexServerExtension.exe and its matching folder; needs the .NET 8 Desktop Runtime) and, with Inno Setup 6,
 # dist\PlexServerExtensionSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
-# committed there, and the small Python its installer uses, so both come from the StormAmp checkout.
-param([string]$StormAmp = (Join-Path (Split-Path $PSScriptRoot) 'StormAmp'), [switch]$NoRelease)
+# committed there, and the small Python its installer uses, so both come from a StormAmp checkout: -StormAmp <folder>, or
+# the folder named in stormamp-checkout.txt beside this script (not in git), or ..\StormAmp.
+param([string]$StormAmp, [switch]$NoRelease)
 $ErrorActionPreference = 'Stop'
+if (-not $StormAmp -and (Test-Path "$PSScriptRoot\stormamp-checkout.txt")) { $StormAmp = (Get-Content "$PSScriptRoot\stormamp-checkout.txt" -TotalCount 1).Trim() }
+if (-not $StormAmp) { $StormAmp = Join-Path (Split-Path $PSScriptRoot) 'StormAmp' }
+if (-not (Test-Path "$StormAmp\matcher.py")) { throw "No StormAmp checkout at ${StormAmp}: give -StormAmp <folder>" }
 $v = ([xml](Get-Content "$PSScriptRoot\src\PlexBackup.csproj")).Project.PropertyGroup.Version
 dotnet publish "$PSScriptRoot\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o "$PSScriptRoot\dist" --nologo -v q
 if ($LASTEXITCODE) { throw 'The build failed' }

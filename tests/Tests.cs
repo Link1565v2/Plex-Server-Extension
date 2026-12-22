@@ -320,7 +320,7 @@ static partial class Tests
         for (int i = 0; i < 2; i++) { Thread.Sleep(1100); BackupJob.Run(Kind.Database, s, p, none); }
         var l = Backups.List(dest);
         Check("the newest 2 of ours are kept", l.Count(b => b.Kind == Kind.Database && b.Ours) == 2);
-        Check("Access's are listed and never deleted", l.Count(b => !b.Ours) == 3);
+        Check("external ones are listed and never deleted", l.Count(b => !b.Ours) == 3);
         Check("full ones aren't counted with database ones", Directory.Exists(f1.Folder));
         Backups.ClearUnfinished(dest, p);
         Check("an unfinished one is cleared, other folders aren't", Directory.GetDirectories(dest, "*.partial").Length == 0 && Directory.Exists(Path.Combine(dest, "My own folder")));
@@ -330,7 +330,7 @@ static partial class Tests
         foreach (var m in new[] { "04-07", "06-02", "07-07", "08-04", "09-01", "10-06", "11-03" }) Made($"26-{m}_050000_PlexFullBackup", true);
         Made("26-12-01_050000_PlexFullBackup", false);
         Made("26-01-01_050000_PlexDBBackup", true); Made("26-01-01_050000_PlexPreRestoreBackup", true); Made("Holiday photos", true);
-        Check("Access's are left alone unless asked", Backups.Extra(old, Kind.Full, 4, false).Count == 0);
+        Check("external ones are left alone unless asked", Backups.Extra(old, Kind.Full, 4, false).Count == 0);
         var og = BackupJob.Run(Kind.Full, new Settings { Folder = old, KeepFull = 4, CleanAccess = true }, p, none);
         var left = Directory.GetDirectories(old).Select(Path.GetFileName).Order().ToList();
         Check("when asked: the newest 4 good ones stay (an empty one isn't counted), and everything else there", left.SequenceEqual(new[] { Path.GetFileName(og.Folder),
@@ -375,12 +375,12 @@ static partial class Tests
         var e = RestoreJob.Run(Item(f1.Folder), true, true, p, none);
         using (var k = Registry.CurrentUser.OpenSubKey(Env.PlexKey)) Check("everything: files and registry are back", !File.Exists(Path.Combine(Plex.DataFolder, "new.txt")) && File.Exists(Path.Combine(Plex.DataFolder, @"Cache\c.tmp")) && (string)k.GetValue("FriendlyName") == "Stand-in" && e.Warning == null, e.Warning ?? "");
         Check("what was there is kept", File.Exists(Path.Combine(e.KeptOld, "new.txt")));
-        // one in the Access layout, copied with Plex running: the -wal beside it
+        // one in the external layout, copied with Plex running: the -wal beside it
         string acc = Path.Combine(dest, "26-03-03_050000_PlexDBBackup", Plex.DatabasesPart);
         Directory.CreateDirectory(acc);
         File.Copy(Path.Combine(newestDb, Plex.DatabasesPart, Plex.LibraryDb), Path.Combine(acc, Plex.LibraryDb));
         r = RestoreJob.Run(Item(Path.Combine(dest, "26-03-03_050000_PlexDBBackup")), false, false, p, none);
-        Check("one made by Access restores", Db.One(live, "SELECT t FROM note") == "first");
+        Check("one made externally restores", Db.One(live, "SELECT t FROM note") == "first");
         using (var w = new FileStream(Path.Combine(acc, Plex.LibraryDb), FileMode.Open)) { w.Seek(40960, SeekOrigin.Begin); w.Write(new byte[400000].Select((_, i) => (byte)(i * 7)).ToArray()); }
         int before = PlexPid;
         string why = Fails(() => RestoreJob.Run(Item(Path.Combine(dest, "26-03-03_050000_PlexDBBackup")), false, false, p, none));

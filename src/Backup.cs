@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace PlexBackupApp;
 
 /// <summary>Written into each backup this app makes (backup-info.json). Only a backup that has one is ever deleted to
-/// make room, unless Clean Up Access Backups is on in Settings.</summary>
+/// make room, unless cleaning up external backups is on in Settings.</summary>
 public class BackupInfo
 {
     public string App { get; set; } = "Plex Server Extension";
@@ -30,7 +30,7 @@ public record BackupItem(string Path, Kind Kind, DateTime When, BackupInfo Info)
 
 public record Outcome(string Folder, BackupInfo Info);
 
-/// <summary>The backups in the folder. Names are the same as the Access ones: yy-mm-dd_HHmmss_PlexFullBackup and so on.</summary>
+/// <summary>The backups in the folder. Names are the same as external ones: yy-mm-dd_HHmmss_PlexFullBackup and so on.</summary>
 public static class Backups
 {
     public const string InfoFile = "backup-info.json", RegFile = "PlexRegistryBackup.reg", Partial = ".partial", Deleting = ".deleting";
@@ -64,8 +64,8 @@ public static class Backups
     public static List<BackupItem> List(Settings s) =>
         Enum.GetValues<Kind>().SelectMany(k => s.Folders(k).SelectMany(List).Where(b => b.Kind == k)).OrderByDescending(b => b.When).ToList();
 
-    /// <summary>What goes to keep the newest `keep` good backups of a kind. One with warnings, or an Access one with no
-    /// library in it, is never counted as good, so it never pushes a good one out. Those Access made are only counted,
+    /// <summary>What goes to keep the newest `keep` good backups of a kind. One with warnings, or an external one with no
+    /// library in it, is never counted as good, so it never pushes a good one out. External ones are only counted,
     /// and only go, when `access` is on.</summary>
     public static List<BackupItem> Extra(string folder, Kind kind, int keep, bool access) => Extra(new[] { folder }, kind, keep, access);
 
@@ -286,7 +286,7 @@ public static class BackupJob
         Files.NeedSpace(s.Folder, total, full ? "a full backup" : "a database backup");
 
         string final = Path.Combine(s.Folder, Backups.NewName(kind, info.Started)), partial = final + Backups.Partial;
-        // (the same places as the Access backups)
+        // (the same places as external backups)
         string to = Path.Combine(partial, full ? "Plex Media Server" : Plex.DatabasesPart);
         bool wasRunning = false, stopped = false;
         try
