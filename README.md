@@ -1,7 +1,8 @@
 # Plex Server Extension
 
 A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
-scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running.
+scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with
+[StormAmp](https://github.com/StormAmp/StormAmp) when that's installed too, but doesn't need it.
 
 | Backup | What's in it | To start with |
 |---|---|---|
@@ -17,8 +18,9 @@ due, the next scheduled backups and night of stereo sound, and the next files in
 ## Stereo Sound
 
 Films and episodes whose sound is surround get one more track: stereo, with the voices at full, everything else turned
-down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffmpeg.org), which has to be on the PC
-(found by itself, or choose its folder). Off until it's turned on.
+down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffmpeg.org): the setup can download it
+(a tick box, shown when ffmpeg isn't found already), or one that's installed is found by itself, or choose its folder.
+Off until it's turned on.
 
 - **Which tracks.** The one that plays first, if it's surround; and English, if it's there only in surround.
 - **English first** (can be turned off): in the files it does, English is put first and is the one that plays by default.
@@ -43,8 +45,8 @@ down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffm
 - **Plex keeps running.** Its databases are copied with SQLite's own backup functions, so each copy is from a single
   moment even while Plex writes. Each copy is then checked with Plex's own SQLite. Stop Plex While Copying is there in
   Settings if you want it; it pauses StormAmp's Keep Plex Running, which would otherwise start Plex again mid-copy.
-- **Same names and layout as the Access backups** (`yy-mm-dd_HHmmss_PlexFullBackup`, `..._PlexDBBackup`), so choose the
-  same folder and they all show on the Backups tab and can be restored.
+- **Backups made another way** with the same names and layout (`yy-mm-dd_HHmmss_PlexFullBackup`, `..._PlexDBBackup`) show
+  on the Backups tab too, and can be restored, when they're in the same folder.
 - **Old backups are cleaned up by themselves**, only after a good new one of the same kind: the newest good ones are kept,
   as many as Settings says. One with warnings doesn't count as good. With Clean Up Old Backups Made by External Method Too on, those
   count and go like its own; saving that names the ones that will go and asks first. Clean Up Now, on the Backups tab,
@@ -70,7 +72,7 @@ down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffm
 - **Updating.** Run the new setup: it closes Plex Server Extension by itself and opens it again after, unless it's busy (then it
   says so and offers to try again).
 - **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
-- It runs while you're signed in to Windows. One missed while the PC was off or signed out runs when it's next on; one
+- It runs while you're signed in to Windows. One missed while the computer was off or signed out runs when it's next on; one
   that fails is tried again after 1 hour, then 4.
 - A backup holds Plex's registry settings, and they include your Plex sign-in: keep the folder private.
 
