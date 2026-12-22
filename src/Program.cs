@@ -1,0 +1,155 @@
+using Microsoft.Win32;
+
+namespace PlexBackupApp;
+
+static class Program
+{
+    static readonly string Id = "PlexBackup" + (Env.IsTest ? "Test" : "");
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (args.Contains("--quit")) return QuitRunning();
+        using var one = new Mutex(true, Id + "Running", out bool first);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Show");
+        if (!first) { show.Set(); return 0; }     // (already running: its window comes up)
+        ApplicationConfiguration.Initialize();
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Quit");
+        using var refused = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Refused");
+        Application.Run(new Tray(show, quit, refused, args.Contains("--hidden")));
+        return 0;
+    }
+
+    static bool Running { get { if (!Mutex.TryOpenExisting(Id + "Running", out var m)) return false; m.Dispose(); return true; } }
+
+    /// <summary>--quit, which Setup uses: closes the Plex Server Extension that's running, unless it's busy. 0: it's closed (or
+    /// wasn't running). 2: it's busy, and goes on. 3: it didn't answer (one from before 1.3.0 can't).</summary>
+    static int QuitRunning()
+    {
+        if (!Running) return 0;
+        if (!EventWaitHandle.TryOpenExisting(Id + "Quit", out var quit) || !EventWaitHandle.TryOpenExisting(Id + "Refused", out var refused)) return Running ? 3 : 0;
+        refused.Reset();
+        quit.Set();
+        // (these are let go of as it ends, or they'd outlive it)
+        for (var until = DateTime.Now.AddSeconds(20); DateTime.Now < until;)
+        {
+            if (refused.WaitOne(100)) return 2;
+            if (!Running) { Thread.Sleep(700); return 0; }      // (and its file is free)
+        }
+        return 3;
+    }
+
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public static bool Installed => File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+
+    public static bool StartsWithWindows
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Env.RunValue) != null; }
+        set
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value) k.SetValue(Env.RunValue, $"\"{Environment.ProcessPath}\" --hidden");
+            else k.DeleteValue(Env.RunValue, false);
+        }
+    }
+}
+
+class Tray : ApplicationContext
+{
+    readonly Runner runner = new();
+    readonly NotifyIcon icon;
+    readonly MainForm form;
+    readonly System.Windows.Forms.Timer clock = new() { Interval = 20_000 };
+
+    public Tray(EventWaitHandle show, EventWaitHandle quit, EventWaitHandle refused, bool hidden)
+    {
+        var picture = new Icon(typeof(Program).Assembly.GetManifestResourceStream("app.ico"));
+        form = new MainForm(runner, Quit) { Icon = picture };
+        Theme.Watch(form);
+        _ = form.Handle;                        // (made now, so other threads can reach it while it's hidden)
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Plex Server Extension", null, (_, _) => form.Open()).Font = new Font(menu.Font, FontStyle.Bold);
+        menu.Items.Add(new ToolStripSeparator());
+        var full = menu.Items.Add("Back Up Everything Now", null, (_, _) => runner.Start(Kind.Full, false));
+        var db = menu.Items.Add("Back Up Databases Now", null, (_, _) => runner.Start(Kind.Database, false));
+        var lists = menu.Items.Add("Back Up Playlists Now", null, (_, _) => runner.Start(Kind.Playlists, false));
+        var cancel = menu.Items.Add("Cancel", null, (_, _) => runner.Cancel());
+        menu.Items.Add(new ToolStripSeparator());
+        var keep = new ToolStripMenuItem("Keep Plex Running", null, (_, _) => form.SetKeepPlex(!runner.Settings.KeepPlex));
+        menu.Items.Add(keep);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit", null, (_, _) => Quit());
+        Theme.On(menu);
+        menu.Opening += (_, _) =>
+        {
+            full.Enabled = db.Enabled = runner.Busy == null && runner.Settings.Ready;
+            lists.Enabled = full.Enabled && !Runner.Handled(Kind.Playlists);
+            lists.Text = Runner.Handled(Kind.Playlists) ? "Playlists: StormAmp Backs These Up" : "Back Up Playlists Now";
+            bool storm = KeepAlive.StormAmpKeepsIt;
+            keep.Enabled = !storm;
+            keep.Checked = storm || runner.Settings.KeepPlex;
+            keep.Text = storm ? "Keep Plex Running: StormAmp Does This" : "Keep Plex Running";
+            cancel.Visible = runner.CanCancel;
+            cancel.Enabled = !runner.Cancelling;
+            cancel.Text = runner.Cancelling ? "Cancelling…" : "Cancel";
+        };
+        icon = new NotifyIcon { Icon = new Icon(picture, SystemInformation.SmallIconSize), Text = "Plex Server Extension", ContextMenuStrip = menu, Visible = true };
+        icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) form.Open(); };
+        icon.BalloonTipClicked += (_, _) => form.Open();
+        runner.Told += (title, text, good) => form.BeginInvoke(() =>
+            icon.ShowBalloonTip(10_000, title, text.Length == 0 ? " " : text.Length > 250 ? text[..249] + "…" : text, good ? ToolTipIcon.Info : ToolTipIcon.Warning));
+        runner.Changed += () => form.BeginInvoke(Tip);
+        ThreadPool.RegisterWaitForSingleObject(show, (_, _) => { try { form.BeginInvoke(form.Open); } catch (InvalidOperationException) { } }, null, -1, false);
+        ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => { try { form.BeginInvoke(() => { if (!QuitIfIdle()) refused.Set(); }); } catch (InvalidOperationException) { } }, null, -1, false);
+        clock.Tick += (_, _) => { runner.Tick(DateTime.Now); Tip(); };
+        clock.Start();
+        Log.Write("Plex Server Extension started");
+        runner.ClearUp();
+        new KeepAlive(() => runner.Settings.KeepPlex).Watch();
+        Tip();
+        if (!hidden || !runner.Settings.Ready) form.Open();
+    }
+
+    void Tip()
+    {
+        string t = "Plex Server Extension";
+        if (runner.Busy != null) t += "\n" + runner.Busy + " running";
+        else if (!runner.Settings.Ready) t += "\nNot set up yet";
+        else
+        {
+            var bad = Enum.GetValues<Kind>().Where(k => !Runner.Handled(k) && runner.State.For(k) is { LastRun: not null, Ok: false }).ToList();
+            var next = Enum.GetValues<Kind>().Select(runner.Next).Where(d => d != null).Min();
+            if (bad.Count > 0) t += "\nLast " + Text.Name(bad[0]).ToLower() + " wasn't good";
+            t += next == null ? "\nNothing scheduled" : "\nNext Backup: " + Text.When(next);
+        }
+        icon.Text = t.Length > 127 ? t[..127] : t;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool IsWindowEnabled(IntPtr h);
+
+    /// <summary>For Setup. Busy: a job's running, or a question is open (which disables the window behind it).</summary>
+    bool QuitIfIdle()
+    {
+        if (!IsWindowEnabled(form.Handle) || Application.OpenForms.Cast<Form>().Any(f => f.Modal) || !runner.Close()) return false;
+        icon.Visible = false;
+        Log.Write("Plex Server Extension closed by its setup");
+        ExitThread();
+        return true;
+    }
+
+    void Quit()
+    {
+        if (runner.Busy != null)
+        {
+            if (Msg.Show(form.Visible ? form : null, $"{runner.Busy} is still running. Stop it and quit?", "Plex Server Extension", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            runner.Cancel();
+            form.Cursor = Cursors.WaitCursor;
+            // (a stopped Plex is started again before it goes; anything left over is cleared at the next start)
+            for (var until = DateTime.Now.AddMinutes(2); runner.Busy != null && DateTime.Now < until; Thread.Sleep(50)) Application.DoEvents();
+        }
+        icon.Visible = false;
+        Log.Write("Plex Server Extension closed");
+        ExitThread();
+    }
+}

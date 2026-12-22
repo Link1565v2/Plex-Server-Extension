@@ -1,0 +1,86 @@
+# Plex Server Extension
+
+A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
+scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running.
+
+| Backup | What's in it | To start with |
+|---|---|---|
+| Everything | Plex's whole data folder and its registry settings | First Tuesday of the month, 5 am, newest 4 kept |
+| Databases | Libraries, watch history, playlists (and the registry settings) | Every Sunday, 5 am, newest 8 kept |
+| Playlists | Each playlist as a CSV and an M3U8 file, or just one of those | Every day, 4 am, newest 30 kept, **only without StormAmp** |
+
+## Jobs
+
+What's running now (each file being given stereo sound, how far it's got, since when) and what's waiting: a backup that's
+due, the next scheduled backups and night of stereo sound, and the next files in the order they'll be done.
+
+## Stereo Sound
+
+Films and episodes whose sound is surround get one more track: stereo, with the voices at full, everything else turned
+down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffmpeg.org), which has to be on the PC
+(found by itself, or choose its folder). Off until it's turned on.
+
+- **Which tracks.** The one that plays first, if it's surround; and English, if it's there only in surround.
+- **English first** (can be turned off): in the files it does, English is put first and is the one that plays by default.
+  Files where English already would play aren't touched just for that, unless the second tick says so: Plex picks the first
+  English track by itself when the account's language is English.
+- **Subtitles** are marked to match (in MKVs): with English sound, only the forced, or signs and songs, ones come on, else
+  none; with no English sound, the full English ones. All of them stay in the file.
+- **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and
+  sound track has to be the same, byte for byte, with all the subtitles, fonts, chapters and HDR details, the right length
+  and in step. If anything differs, the original stays.
+- **Originals** are kept for 7 days in `Plex Server Extension Originals` on the same drive, then deleted. **What's Been
+  Done** can put one back until then.
+- **MKV, MP4 and M4V** keep their name and type, so Plex sees the same film. AVI, WMV and other old types would have to
+  become MKVs, which Plex may take for a different file and so lose changes made by hand. They're left alone unless
+  that's ticked.
+- **At night**, between the hours chosen, several files at once at low priority. Backups go first, a file that's begun is
+  finished, and one that's being watched, or arrived in the last half hour, is left for later.
+- A power cut part way through is put right at the next start.
+
+## Good to know
+
+- **Plex keeps running.** Its databases are copied with SQLite's own backup functions, so each copy is from a single
+  moment even while Plex writes. Each copy is then checked with Plex's own SQLite. Stop Plex While Copying is there in
+  Settings if you want it; it pauses StormAmp's Keep Plex Running, which would otherwise start Plex again mid-copy.
+- **Same names and layout as the Access backups** (`yy-mm-dd_HHmmss_PlexFullBackup`, `..._PlexDBBackup`), so choose the
+  same folder and they all show on the Backups tab and can be restored.
+- **Old backups are cleaned up by themselves**, only after a good new one of the same kind: the newest good ones are kept,
+  as many as Settings says. One with warnings doesn't count as good. With Clean Up Old Backups Made by External Method Too on, those
+  count and go like its own; saving that names the ones that will go and asks first. Clean Up Now, on the Backups tab,
+  does it at once, after showing the list. Nothing else in the folder is ever touched.
+- **Playlist backups** can have a folder of their own, be CSV files, M3U8 files or both, and be of all your playlists or only
+  the ones you choose, with or without any made later. Ones made before they had their own folder stay where they are, are
+  still listed, and count towards the number kept. A playlist that's deleted and made again counts as a new one.
+- **Restoring playlists.** Pick a playlist backup on the Backups tab and Restore…, or Playlists From Files… for any CSV,
+  M3U or M3U8. Tick the ones you want. Songs are found with StormAmp's own matching (file path, then another drive letter,
+  then title, artist and length), and you're asked about any it isn't sure of. Each is made as a new playlist, and what's
+  in Plex already is never changed: a name that's taken gets a number. Anything left out is listed in a file. With
+  StormAmp installed, music playlists are restored there (Edit Mode, Import…), and only video and photo ones here.
+- **StormAmp.** If StormAmp Server is installed, playlists are left to it, and the Status tab shows how its last playlist
+  backup went (red if it failed, or there's been none for three days). StormAmp covers music playlists; video ones are
+  still in the database backups.
+- **Restoring** copies the backup beside Plex's folder and checks it first, then closes Plex just for the swap. What was
+  there is kept as `....before-restore-<date>` until you delete it.
+- **Keep Plex Running** (off until you tick it, in Settings or the tray's menu), the same as StormAmp's: checks every 30
+  seconds and starts Plex Media Server if it's been missing twice in a row. It leaves Plex's own updates alone, waits 5
+  minutes between tries, and never starts Plex while a backup or restore has it stopped. It only works while you're signed
+  in to Windows. Where StormAmp's service is doing it, that one does and this one stands back.
+- **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
+- **Updating.** Run the new setup: it closes Plex Server Extension by itself and opens it again after, unless it's busy (then it
+  says so and offers to try again).
+- **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
+- It runs while you're signed in to Windows. One missed while the PC was off or signed out runs when it's next on; one
+  that fails is tried again after 1 hour, then 4.
+- A backup holds Plex's registry settings, and they include your Plex sign-in: keep the folder private.
+
+Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup` (the app's name until 1.6.0).
+
+## Building
+
+- `publish.ps1` makes `dist\PlexServerExtension.exe` and `dist\PlexServerExtensionSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
+  `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
+- `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
+- Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
+  never touch the real one, its registry key or StormAmp's.
+- `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings.

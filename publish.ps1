@@ -1,0 +1,31 @@
+# Builds dist\ (PlexServerExtension.exe and its matching folder; needs the .NET 8 Desktop Runtime) and, with Inno Setup 6,
+# dist\PlexServerExtensionSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
+# committed there, and the small Python its installer uses, so both come from the StormAmp checkout.
+param([string]$StormAmp = (Join-Path (Split-Path $PSScriptRoot) 'StormAmp'))
+$ErrorActionPreference = 'Stop'
+$v = ([xml](Get-Content "$PSScriptRoot\src\PlexBackup.csproj")).Project.PropertyGroup.Version
+dotnet publish "$PSScriptRoot\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o "$PSScriptRoot\dist" --nologo -v q
+if ($LASTEXITCODE) { throw 'The build failed' }
+
+$m = "$PSScriptRoot\dist\matching"
+if (Test-Path $m) { Remove-Item $m -Recurse -Force }
+New-Item -ItemType Directory $m | Out-Null
+$zip = "$StormAmp\installer\cache\python-3.13.17-embed-amd64.zip"
+if ((Get-FileHash $zip).Hash -ne '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38') { throw "Not the Python expected: $zip" }
+Expand-Archive $zip "$m\python"
+$tmp = "$m\stormamp.zip"
+git -C $StormAmp archive --format=zip -o $tmp HEAD matcher.py textsearch.py parsers.py LICENSE
+if ($LASTEXITCODE) { throw "StormAmp's matcher couldn't be copied" }
+Expand-Archive $tmp $m; Remove-Item $tmp; Rename-Item "$m\LICENSE" 'StormAmp LICENSE.txt'
+Set-Content "$m\from.txt" "matcher.py, textsearch.py and parsers.py are StormAmp's, from its commit $(git -C $StormAmp rev-parse --short HEAD)"
+Copy-Item "$PSScriptRoot\matching\match.py" $m
+'{"do":"read","files":[]}' | & "$m\python\python.exe" -I -B "$m\match.py"
+if ($LASTEXITCODE) { throw "The matcher doesn't run" }
+
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+if (Test-Path $iscc) { 
+    # (antivirus can hold the new file for a moment, which fails it: so a few tries)
+    foreach ($try in 1..5) { & $iscc /Q "/DAppVersion=$v" "$PSScriptRoot\setup.iss"; if (-not $LASTEXITCODE) { break }; Start-Sleep 3 }
+    if ($LASTEXITCODE) { throw 'The installer failed' }
+}
+Get-ChildItem "$PSScriptRoot\dist" | Format-Table Name, Length
