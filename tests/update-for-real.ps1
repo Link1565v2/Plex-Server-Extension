@@ -49,6 +49,7 @@ $feed = Start-Job -ArgumentList "$Work\feed", $port {
     param($dir, $port)
     $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $l.Start()
     while ($true) {
+        while (-not $l.Pending()) { Start-Sleep -Milliseconds 50 }      # (so it can be stopped)
         $c = $l.AcceptTcpClient()
         try {
             $s = $c.GetStream(); $q = [IO.StreamReader]::new($s); $path = $q.ReadLine().Split(' ')[1]; while ($q.ReadLine()) { }
