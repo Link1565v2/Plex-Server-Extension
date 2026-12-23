@@ -8,6 +8,6 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\src\Config.cs;..\src\Plex.cs;..\src\KeepAlive.cs;..\src\Sqlite.cs;..\src\Backup.cs;..\src\Restore.cs;..\src\Playlists.cs;..\src\PlaylistRestore.cs;..\src\Runner.cs;..\src\Stereo.cs" />
+    <Compile Include="..\src\Config.cs;..\src\Plex.cs;..\src\KeepAlive.cs;..\src\Sqlite.cs;..\src\Backup.cs;..\src\Restore.cs;..\src\Playlists.cs;..\src\PlaylistRestore.cs;..\src\Runner.cs;..\src\Stereo.cs;..\src\Updates.cs;..\src\Handover.cs" />
   </ItemGroup>
 </Project>

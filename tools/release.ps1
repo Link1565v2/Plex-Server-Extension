@@ -4,7 +4,10 @@
 # Uses the GitHub sign-in Git already keeps for pushing (it never prints it).
 # -Source only prints a hash of the code a setup is built from (publish.ps1 writes it to dist\built-from.txt beside the
 # setup it makes), so a setup built from older code is never released as this version.
-param([switch]$DryRun, [switch]$Source)
+# The release carries release.json (version, size, SHA-256, what's new, when it was built) and release.json.sig, its signature
+# by the project's own key (-Key; private\release-signing, never in git): the app only takes an update that has them.
+# -Beta makes it a pre-release: only copies set to Beta take it.
+param([switch]$DryRun, [switch]$Source, [switch]$Beta, [string]$Key)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $setup = "$root\dist\PlexServerExtensionSetup.exe"
@@ -26,6 +29,10 @@ $set = (Get-Item $setup).VersionInfo.ProductVersion.Trim()
 if ($set -ne $v) { Skip "the setup in dist is $set, not $v" }
 $stamp = "$root\dist\built-from.txt"
 if (-not (Test-Path $stamp) -or (Get-Content $stamp -TotalCount 1).Trim() -ne (Get-Source)) { Skip "the setup in dist wasn't built from the code as it is now (run publish.ps1 again)" }
+if (-not $Key) { $Key = "$root\private\release-signing\plex-server-extension-release-key.pem" }
+if (-not (Test-Path $Key)) { Skip "the signing key isn't at $Key (copy it back from your backup). A release without it would never be taken by the app" }
+$built = Get-Content $stamp | Select-Object -Index 1
+if ($built -notmatch '^\d{10}$') { Skip "dist\built-from.txt doesn't say when the setup was built (run publish.ps1 again)" }
 $url = (& git -C $root remote get-url origin 2>$null)
 if ($LASTEXITCODE -or $url -notmatch 'github\.com[/:]([^/]+)/([^/.]+?)(\.git)?$') { Skip 'this folder has no GitHub remote' }
 $repo = "$($Matches[1])/$($Matches[2])"
@@ -58,22 +65,28 @@ Download **PlexServerExtensionSetup.exe** and run it. It installs for the curren
 SHA-256: ``$hash``
 "@
 
+# Signed before anything's pushed, and checked with the key the app has: a wrong key stops it here.
+& "$PSScriptRoot\sign_release.ps1" -Setup $setup -Version $v -Built $built -Notes ($changes -join "`n") -Beta:$Beta -Key $Key -Out "$root\dist"
+$files = $setup, "$root\dist\release.json", "$root\dist\release.json.sig"
+
 if ($DryRun) { Write-Host "Would push main to $repo and release $tag with $setup.`n`n$notes"; exit 0 }
 
-# Made as a draft, and only shown to anyone once the setup is on it.
+# Made as a draft, and only shown to anyone once the setup and its signed list are on it.
 Invoke-Git push -q origin main | Out-Null
-$body = @{ tag_name = $tag; target_commitish = (Invoke-Git rev-parse HEAD); name = "Plex Server Extension $v"; body = $notes; draft = $true } | ConvertTo-Json
+$body = @{ tag_name = $tag; target_commitish = (Invoke-Git rev-parse HEAD); name = "Plex Server Extension $v"; body = $notes; draft = $true; prerelease = [bool]$Beta } | ConvertTo-Json
 $rel = Invoke-RestMethod "$api/releases" -Method Post -Headers $h -Body $body -ContentType 'application/json'
 try {
-    $up = "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=PlexServerExtensionSetup.exe"
-    $a = Invoke-RestMethod $up -Method Post -Headers $h -InFile $setup -ContentType 'application/octet-stream'
-    if ($a.size -ne (Get-Item $setup).Length) { throw "the upload is $($a.size) bytes, not $((Get-Item $setup).Length)" }
+    foreach ($f in $files) {
+        $n = Split-Path $f -Leaf
+        $a = Invoke-RestMethod "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=$n" -Method Post -Headers $h -InFile $f -ContentType 'application/octet-stream'
+        if ($a.name -ne $n -or $a.size -ne (Get-Item $f).Length) { throw "$n went up as $($a.name), $($a.size) bytes, not $((Get-Item $f).Length)" }
+    }
     $rel = Invoke-RestMethod "$api/releases/$($rel.id)" -Method Patch -Headers $h -Body (@{ draft = $false } | ConvertTo-Json) -ContentType 'application/json'
 } catch {
-    # A release with no setup is worse than none: take it away (and its tag) so the next run tries again.
+    # A release with something missing is worse than none: take it away (and its tag) so the next run tries again.
     Invoke-RestMethod "$api/releases/$($rel.id)" -Method Delete -Headers $h | Out-Null
     Invoke-RestMethod "$api/git/refs/tags/$tag" -Method Delete -Headers $h -ErrorAction SilentlyContinue | Out-Null
-    throw "The setup couldn't be put on the release, so it was taken back: $_"
+    throw "The files couldn't be put on the release, so it was taken back: $_"
 }
 Invoke-Git fetch -q --tags origin | Out-Null
 Write-Host "Released $tag`: $($rel.html_url)"

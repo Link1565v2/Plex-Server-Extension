@@ -14,6 +14,7 @@ public class Runner
     public event Action<string, string, bool> Told;    // title, text, good
     public event Action Changed;
     public DateTime Began = DateTime.Now;
+    public DateTime LastBusy { get; private set; } = DateTime.Now;      // when something last ended
     public DateTime JobBegan { get; private set; }     // when the one running began
     CancellationTokenSource stop;
     readonly object gate = new();
@@ -235,6 +236,17 @@ public class Runner
     /// <summary>For closing the app by itself: false if something's running, else nothing can start any more.</summary>
     public bool Close() { lock (gate) { if (Busy != null) return false; return closing = true; } }
 
+    /// <summary>It isn't closing after all.</summary>
+    public void Reopen() { lock (gate) closing = false; }
+
+    /// <summary>The next thing that'll start by itself, or null.</summary>
+    public DateTime? NextJob(DateTime now)
+    {
+        var all = Enum.GetValues<Kind>().Select(Next).ToList();
+        if (goOn || Settings.Stereo.On) all.Add(StereoNext(now));
+        return all.Min();
+    }
+
     bool Go(string what, Action<CancellationToken> work)
     {
         CancellationToken ct;
@@ -255,6 +267,7 @@ public class Runner
             {
                 SetThreadExecutionState(0x80000000);
                 Progress.Start("");
+                LastBusy = DateTime.Now;
                 Busy = null;
                 Changed?.Invoke();
             }

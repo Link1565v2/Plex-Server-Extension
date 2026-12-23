@@ -10,14 +10,24 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--quit")) return QuitRunning();
+        if (args.Contains(Handover.Flag)) return Handover.Run(Id + "Running", Stuck);
         using var one = new Mutex(true, Id + "Running", out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Show");
-        if (!first) { show.Set(); return 0; }     // (already running: its window comes up)
+        if (!first) { if (!args.Contains(Handover.Updated)) show.Set(); return 0; }     // (already running: its window comes up)
         ApplicationConfiguration.Initialize();
         using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Quit");
         using var refused = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "Refused");
-        Application.Run(new Tray(show, quit, refused, args.Contains("--hidden")));
+        Application.Run(new Tray(show, quit, refused, args.Contains("--hidden"), args.Contains(Handover.Updated)));
         return 0;
+    }
+
+    /// <summary>An update went wrong and the app won't start again, so it can't say so itself: a notification, no window.</summary>
+    static void Stuck(string text)
+    {
+        if (Env.NoIcon) return;
+        using var icon = new NotifyIcon { Icon = new Icon(typeof(Program).Assembly.GetManifestResourceStream("app.ico"), SystemInformation.SmallIconSize), Text = "Plex Server Extension", Visible = true };
+        icon.ShowBalloonTip(20_000, "Plex Server Extension", text.Length > 250 ? text[..249] + "…" : text, ToolTipIcon.Warning);
+        for (var until = DateTime.Now.AddSeconds(20); DateTime.Now < until; Thread.Sleep(50)) Application.DoEvents();
     }
 
     static bool Running { get { if (!Mutex.TryOpenExisting(Id + "Running", out var m)) return false; m.Dispose(); return true; } }
@@ -58,14 +68,15 @@ static class Program
 class Tray : ApplicationContext
 {
     readonly Runner runner = new();
+    readonly Updates updates = new();
     readonly NotifyIcon icon;
     readonly MainForm form;
-    readonly System.Windows.Forms.Timer clock = new() { Interval = 20_000 };
+    readonly System.Windows.Forms.Timer clock = new() { Interval = Env.IsTest ? 2_000 : 20_000 };
 
-    public Tray(EventWaitHandle show, EventWaitHandle quit, EventWaitHandle refused, bool hidden)
+    public Tray(EventWaitHandle show, EventWaitHandle quit, EventWaitHandle refused, bool hidden, bool updated)
     {
         var picture = new Icon(typeof(Program).Assembly.GetManifestResourceStream("app.ico"));
-        form = new MainForm(runner, Quit) { Icon = picture };
+        form = new MainForm(runner, updates, Quit, TryUpdate) { Icon = picture };
         Theme.Watch(form);
         _ = form.Handle;                        // (made now, so other threads can reach it while it's hidden)
         var menu = new ContextMenuStrip();
@@ -79,6 +90,7 @@ class Tray : ApplicationContext
         var keep = new ToolStripMenuItem("Keep Plex Running", null, (_, _) => form.SetKeepPlex(!runner.Settings.KeepPlex));
         menu.Items.Add(keep);
         menu.Items.Add(new ToolStripSeparator());
+        var look = menu.Items.Add("Check for Updates", null, (_, _) => CheckForUpdates());
         menu.Items.Add("Quit", null, (_, _) => Quit());
         Theme.On(menu);
         menu.Opening += (_, _) =>
@@ -86,6 +98,11 @@ class Tray : ApplicationContext
             full.Enabled = db.Enabled = runner.Busy == null && runner.Settings.Ready;
             lists.Enabled = full.Enabled && !Runner.Handled(Kind.Playlists);
             lists.Text = Runner.Handled(Kind.Playlists) ? "Playlists: StormAmp Backs These Up" : "Back Up Playlists Now";
+            // (not there when this copy doesn't update itself: Developer Mode, or run from a build folder)
+            var u = updates.State;
+            look.Visible = updates.WhyNot == null;
+            look.Enabled = !updates.Looking;
+            look.Text = updates.Looking ? "Checking for Updates…" : u.Available is { Ready: true } a ? $"Install {a.Version}…" : "Check for Updates";
             bool storm = KeepAlive.StormAmpKeepsIt;
             keep.Enabled = !storm;
             keep.Checked = storm || runner.Settings.KeepPlex;
@@ -94,21 +111,61 @@ class Tray : ApplicationContext
             cancel.Enabled = !runner.Cancelling;
             cancel.Text = runner.Cancelling ? "Cancelling…" : "Cancel";
         };
-        icon = new NotifyIcon { Icon = new Icon(picture, SystemInformation.SmallIconSize), Text = "Plex Server Extension", ContextMenuStrip = menu, Visible = true };
+        icon = new NotifyIcon { Icon = new Icon(picture, SystemInformation.SmallIconSize), Text = "Plex Server Extension", ContextMenuStrip = menu, Visible = !Env.NoIcon };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) form.Open(); };
-        icon.BalloonTipClicked += (_, _) => form.Open();
-        runner.Told += (title, text, good) => form.BeginInvoke(() =>
-            icon.ShowBalloonTip(10_000, title, text.Length == 0 ? " " : text.Length > 250 ? text[..249] + "…" : text, good ? ToolTipIcon.Info : ToolTipIcon.Warning));
+        icon.BalloonTipClicked += (_, _) => { form.Open(); if (aboutUpdate && !Asking) form.OpenUpdates(); };
+        runner.Told += (title, text, good) => form.BeginInvoke(() => Balloon(title, text, good, false));
+        updates.Told += (title, text, good) => form.BeginInvoke(() => Balloon(title, text, good, true));
         runner.Changed += () => form.BeginInvoke(Tip);
         ThreadPool.RegisterWaitForSingleObject(show, (_, _) => { try { form.BeginInvoke(form.Open); } catch (InvalidOperationException) { } }, null, -1, false);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => { try { form.BeginInvoke(() => { if (!QuitIfIdle()) refused.Set(); }); } catch (InvalidOperationException) { } }, null, -1, false);
-        clock.Tick += (_, _) => { runner.Tick(DateTime.Now); Tip(); };
+        clock.Tick += (_, _) => { runner.Tick(DateTime.Now); updates.Tick(DateTime.Now); TryUpdate(); Tip(); };
         clock.Start();
         Log.Write("Plex Server Extension started");
         runner.ClearUp();
         new KeepAlive(() => runner.Settings.KeepPlex).Watch();
         Tip();
-        if (!hidden || !runner.Settings.Ready) form.Open();
+        if (!hidden || !runner.Settings.Ready && !updated) form.Open();
+        form.BeginInvoke(() => Handover.SayUp(updates.MineText));       // (run once the app's answering: what an update waits for)
+        if (!updated) Handover.Tidy();
+    }
+
+    bool aboutUpdate;
+    void Balloon(string title, string text, bool good, bool update)
+    {
+        aboutUpdate = update;
+        icon.ShowBalloonTip(10_000, title, text.Length == 0 ? " " : text.Length > 250 ? text[..249] + "…" : text, good ? ToolTipIcon.Info : ToolTipIcon.Warning);
+    }
+
+    void CheckForUpdates()
+    {
+        if (updates.State.Available is { Ready: true }) { form.Open(); if (!Asking) form.OpenUpdates(); return; }
+        Task.Run(() =>
+        {
+            updates.LookAndFetch(say: false);
+            form.BeginInvoke(() => Balloon("Plex Server Extension", updates.Found(), true, updates.State.Available != null));
+        });
+    }
+
+    /// <summary>A question is open, which disables the window behind it.</summary>
+    bool Asking => !IsWindowEnabled(form.Handle) || Application.OpenForms.Cast<Form>().Any(f => f.Modal);
+
+    /// <summary>Installs an update, or goes back, if that's wanted and nothing's in the way: the updater's started, and this closes.</summary>
+    void TryUpdate()
+    {
+        var now = DateTime.Now;
+        var what = updates.Now(now, form.Visible, runner.Busy != null || KeepAlive.Held, runner.LastBusy, runner.NextJob(now));
+        if (what == Updates.Want.Nothing || Asking || !runner.Close()) return;
+        try { updates.Start(what); }
+        catch (Exception e)
+        {
+            runner.Reopen();
+            Log.Write("Updates: " + e.Message);
+            Balloon("The update didn't start", e.Message, false, true);
+            return;
+        }
+        icon.Visible = false;
+        ExitThread();
     }
 
     void Tip()
@@ -131,7 +188,7 @@ class Tray : ApplicationContext
     /// <summary>For Setup. Busy: a job's running, or a question is open (which disables the window behind it).</summary>
     bool QuitIfIdle()
     {
-        if (!IsWindowEnabled(form.Handle) || Application.OpenForms.Cast<Form>().Any(f => f.Modal) || !runner.Close()) return false;
+        if (Asking || !runner.Close()) return false;
         icon.Visible = false;
         Log.Write("Plex Server Extension closed by its setup");
         ExitThread();

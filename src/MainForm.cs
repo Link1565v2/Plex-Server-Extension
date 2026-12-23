@@ -6,13 +6,16 @@ partial class MainForm : Form
 {
     const int JobsTab = 1, BackupsTab = 2, StereoTab = 3, SettingsTab = 4, ActivityTab = 5;
     readonly Runner runner;
-    readonly Action quit;
+    readonly Updates updates;
+    readonly Action quit, tryUpdate;
     readonly Tabs tabs = new() { Dock = DockStyle.Fill, Padding = new Point(14, 6) };
     readonly System.Windows.Forms.Timer refresh = new() { Interval = 500 };
 
-    public MainForm(Runner runner, Action quit)
+    public MainForm(Runner runner, Updates updates, Action quit, Action tryUpdate)
     {
         this.runner = runner;
+        this.updates = updates;
+        this.tryUpdate = tryUpdate;
         this.quit = quit;
         Text = "Plex Server Extension";
         Font = new Font("Segoe UI", 9.5f);
@@ -35,6 +38,7 @@ partial class MainForm : Form
         refresh.Start();
         Log.Added += line => { if (IsHandleCreated) try { BeginInvoke(() => { if (Visible && tabs.SelectedIndex == ActivityTab) log.AppendText(line + Environment.NewLine); }); } catch (InvalidOperationException) { } };
         runner.Changed += () => { if (IsHandleCreated) BeginInvoke(Fill); };
+        updates.Changed += () => { if (IsHandleCreated) BeginInvoke(SayUpdates); };
     }
 
     public void Open()
@@ -433,12 +437,34 @@ partial class MainForm : Form
         f.Controls.Add(Lbl("This App", true, 11f));
         f.Controls.Add(startup);
         f.Controls.Add(notify);
+
+        f.Controls.Add(Lbl("Updates", true, 11f));
+        var updateRow = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty };
+        updateRow.Controls.Add(Btn("Updates…", OpenUpdates));
+        updateNote.Margin = new Padding(0, 11, 0, 4); updateNote.MaximumSize = new Size(560, 0);
+        updateRow.Controls.Add(updateNote);
+        f.Controls.Add(updateRow);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
         buttons.Controls.Add(Btn("Save", SaveSettings));
         buttons.Controls.Add(Btn("Undo Changes", LoadSettings));
         page.Controls.Add(f);
         page.Controls.Add(buttons);
         return page;
+    }
+
+    readonly Label updateNote = Lbl("");
+    void SayUpdates()
+    {
+        var s = updates.State;
+        updateNote.Text = $"Version {updates.MineText}. " + (s.Developer ? "Developer Mode is on, so releases aren't looked for or installed." : s.Available is Release a ? $"{a.Version} is {(a.Ready ? "ready to install" : "out")}." : UpdatesDialog.Short(s.Mode));
+    }
+
+    /// <summary>What's chosen there counts at once: Save is only for the rest of the page.</summary>
+    public void OpenUpdates()
+    {
+        using (var d = new UpdatesDialog(updates, () => runner.Busy, Font)) d.ShowDialog(this);
+        SayUpdates();
+        tryUpdate();        // (Install Now closes it: nothing may be open when the app goes)
     }
 
     /// <summary>From the tray's menu: at once, without touching anything else being changed in Settings.</summary>
@@ -502,6 +528,7 @@ partial class MainForm : Form
         keepPlex.Checked = s.KeepPlex; keepPlex.Enabled = !keeps;
         keepPlexNote.Text = keeps ? "StormAmp is doing this already, signed in or not. If it ever stops, this one can be turned on."
             : "Starts Plex Media Server again within about a minute if it closes or crashes, while you're signed in. It leaves Plex's own updates alone. If you quit Plex yourself it comes back, so untick this first.";
+        SayUpdates();
         startup.Checked = Program.StartsWithWindows || !s.Ready && !Program.Installed;      // (Setup has asked already)
     }
 

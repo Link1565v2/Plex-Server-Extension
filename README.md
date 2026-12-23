@@ -97,12 +97,38 @@ Off until it's turned on.
   each media drive) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
 - **It needs the .NET 10 Desktop Runtime (x64)** from Microsoft. The setup looks for it first; without it, it changes
   nothing and offers the download page.
-- **Updating.** Run the new setup: it closes Plex Server Extension by itself and opens it again after, unless it's busy (then it
-  says so and offers to try again).
+- **Updating** is done by the app itself, or by hand: see [Updates](#updates).
 - **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
 - It runs while you're signed in to Windows. One missed while the computer was off or signed out runs when it's next on; one
   that fails is tried again after 1 hour, then 4.
 - A backup holds Plex's registry settings, and they include your Plex sign-in: keep the folder private.
+
+## Updates
+
+From 1.13.0 the app updates itself from this project's [releases](https://github.com/Link1565v2/Plex-Server-Extension/releases). 1.12.0
+and older can't, so that first one has to be installed by hand. Running a new setup yourself always works too: it closes the app
+by itself and opens it again after, unless it's busy (then it says so and offers to try again).
+
+- **Settings, Updates…** has the choices: Off, Tell Me, **Download and Ask** (the default: a new version is downloaded and checked, and
+  installed when you say) or Automatic (installed by itself once nothing has run for 15 minutes, nothing's due in the next 30 and
+  the window's closed). Stable or Beta, Skip This Version, and what's new are there as well. **Check for Updates** is there and
+  in the tray's menu.
+- **What it asks for.** GitHub's public list of releases, a couple of minutes after the app starts and then once a day, and the setup
+  itself. There's no sign-in, and nothing about you, your PC or Plex is sent (as with any website, GitHub sees your internet
+  address). Being offline is never a failure notice: it's tried again an hour later. Off asks for nothing.
+- **Only this project's own setups.** Each release has a list, `release.json`, with the setup's size and SHA-256, signed with the
+  project's own key. The app has the public half, and takes nothing that isn't signed with it or isn't what the list says; it's
+  checked again just before it runs. A version that's older, or was built before the one you have, is never offered.
+- **Installing** never interrupts a backup, restore or stereo sound: it waits until they've finished. The app closes for about a minute
+  while its setup runs with no windows, then goes on in the tray, with the same settings, folder and Start With Windows choice.
+  An update never downloads ffmpeg, and leaves the one you have alone.
+- **If the new version doesn't start**, the one before is put back and says so, and Automatic leaves that version alone. **Roll Back…** goes back
+  to the version before the last update whenever you like.
+- **Developer Mode** (off unless turned on, in the same window) is for people changing this app's own code, or running a fork of it. While
+  it's on, releases aren't looked for, downloaded or installed, so an update can't replace your own build, and Check for Updates
+  isn't in the tray's menu. A copy run from the folder it was built in never updates itself, Developer Mode or not.
+- **A fork with releases of its own**: `tools\make_release_key.ps1` makes its key. Put the public half and the repository in `src\Updates.cs`
+  (`PublicKey`, `Repo`), or, for one PC, in `updates\feed.json` in the settings folder: `{"Repo": "owner/name", "Key": "the public key"}`.
 
 Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup` (the app's name until 1.6.0).
 
@@ -114,11 +140,16 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
   (`tools\release.ps1`, which can also be run alone; `-DryRun` shows what it would do). It does nothing if anything is
   not committed, or if the setup in `dist` wasn't built from the code as it is now, and `publish.ps1 -NoRelease` skips
-  it. The release only shows once the setup is on it.
+  it. The release only shows once the setup and its signed list are on it. `-Beta` makes it a pre-release, for copies set to Beta (each
+  needs a version number of its own).
+- Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
+  safe**: without it no installed copy would take another update. Without the key there's no release.
 - `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
   never touch the real one's data, its registry key or StormAmp's. They do run the real Plex's own `Plex SQLite.exe`, on
   the stand-in's files only, and keep any originals inside the test folder.
+- `Tests.exe <new empty folder> updates` runs just the update tests (a few seconds). `tests\update-for-real.ps1 -Work <new empty folder>`
+  carries out real updates between test builds, a failed one and a Roll Back among them, apart from an installed copy.
 - `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings
   (and its own Start With Windows entry).
 

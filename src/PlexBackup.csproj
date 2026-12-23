@@ -13,8 +13,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- When it was built (seconds, UTC): an update is only taken if it was built after. publish.ps1 gives its own, which goes in the signed list -->
+    <BuiltAt Condition="'$(BuiltAt)' == ''">$([System.DateTimeOffset]::UtcNow.ToUnixTimeSeconds())</BuiltAt>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="Built" Value="$(BuiltAt)" />
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
   </ItemGroup>
 </Project>

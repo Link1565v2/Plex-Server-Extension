@@ -25,6 +25,14 @@ public static class Env
     // (a test copy never rewrites the real one's Start With Windows entry)
     public static string RunValue = V("RUN_VALUE") ?? (V("DATA") == null ? "Plex Server Extension" : "Plex Server Extension Test");
     public static bool IsTest => V("DATA") != null;
+
+    // ---- updates (only ever changed for a test copy)
+    static string T(string name) => IsTest ? V(name) : null;
+    public static string UpdateFeed = T("UPDATE_FEED"), UpdateKey = T("UPDATE_KEY");             // a stand-in list of releases, and the key it's signed with
+    static TimeSpan Seconds(string name, double minutes) => double.TryParse(T(name), out double s) ? TimeSpan.FromSeconds(s) : TimeSpan.FromMinutes(minutes);
+    public static TimeSpan UpdateWait = Seconds("UPDATE_WAIT", 2);                               // before the first look
+    public static TimeSpan UpdateQuiet = Seconds("UPDATE_QUIET", 15);                            // how long nothing has to have run, for Automatic
+    public static bool NoIcon = T("ICON") == "none";                                             // no icon in the tray, so no notifications
 }
 
 /// <summary>When a job runs. Monthly is the first such weekday of the month (the first Tuesday, say).</summary>
