@@ -7,7 +7,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = "$root\branding"; New-Item -ItemType Directory -Force $out | Out-Null
 $orange = [Drawing.Color]::FromArgb(0xE5, 0xA0, 0x0D); $ink = [Drawing.Color]::FromArgb(0x1C, 0x1A, 0x16); $white = [Drawing.Color]::White
-$faint = [Drawing.Color]::FromArgb(0xB4, 0xB1, 0xA8)
 
 # The svg's two shapes (its paths only use M, L, C and Z, all absolute).
 function Shape($id) {
@@ -89,21 +88,16 @@ foreach ($v in @{ end = ''; ink = $white }, @{ end = '-dark'; ink = $ink }) {
 }
 
 function Banner($w, $h, $mark, $letters, $name) {
-    $line = 'Backups and clear stereo sound for Plex Media Server'
     $b, $g = Canvas $w $h
-    $g.Clear($ink); $g.TextRenderingHint = 'AntiAliasGridFit'
+    $g.Clear($ink)
     $wide = Word $g 0 0 $letters $white -Measure
-    $f = [Drawing.Font]::new('Segoe UI', [single]($letters * 0.33), [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
-    # (as wide as the name; and the mark is 63.5% of its square, from 18% in)
-    $f = [Drawing.Font]::new($f.FontFamily, [single]($f.Size * 0.985 * $wide / $g.MeasureString($line, $f, 9999, [Drawing.StringFormat]::GenericTypographic).Width), $f.Style, $f.Unit)
-    $gap = $mark * 0.16; $x = ($w - 0.635 * $mark - $gap - $wide) / 2; $at = $x + 0.635 * $mark + $gap
-    $m = Mark $mark $white; $g.DrawImage($m, [int]($x - 0.183 * $mark), [int](($h - $mark) / 2), $mark, $mark); $m.Dispose()
-    $y = ($h - $letters * 1.62) / 2
-    [void](Word $g $at $y $letters $white)
-    $g.DrawString($line, $f, [Drawing.SolidBrush]::new($faint), [single]$at, [single]($y + $letters * 1.2), [Drawing.StringFormat]::GenericTypographic); $g.Dispose()
+    # (the mark is 63.5% of its square, from 18.3% in and 14% down; its tower is 69% high, and the name is centred on that)
+    $gap = $mark * 0.16; $x = ($w - 0.635 * $mark - $gap - $wide) / 2; $top = ($h - 0.69 * $mark) / 2
+    $m = Mark $mark $white; $g.DrawImage($m, [int]($x - 0.183 * $mark), [int]($top - 0.14 * $mark), $mark, $mark); $m.Dispose()
+    [void](Word $g ($x + 0.635 * $mark + $gap) (($h - $letters) / 2) $letters $white); $g.Dispose()
     Save $b $name
 }
-Banner 1280 320 260 118 'stormkeeper-banner.png'
+Banner 1280 320 260 124 'stormkeeper-banner.png'
 Banner 1280 640 330 124 'stormkeeper-social.png'
 
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256

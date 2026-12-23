@@ -1,4 +1,4 @@
-![StormKeeper: backups and clear stereo sound for Plex Media Server](branding/stormkeeper-banner.png)
+![StormKeeper](branding/stormkeeper-banner.png)
 
 # StormKeeper for Plex Media Server
 
