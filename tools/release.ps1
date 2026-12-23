@@ -18,7 +18,7 @@ function Skip($why) { Write-Host "No GitHub release: $why"; exit 0 }
 function Invoke-Git { $ErrorActionPreference = 'Continue'; $o = & git -C $root @args 2>&1; if ($LASTEXITCODE) { throw "git $args failed: $o" }; $o }
 
 function Get-Source {
-    $files = @(Invoke-Git ls-files -- src matching setup.iss) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
+    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
     $all = foreach ($f in $files) { "$f " + (Get-FileHash -LiteralPath (Join-Path $root $f) -Algorithm SHA256).Hash }
     (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($all -join "`n"))) -Algorithm SHA256).Hash
 }
