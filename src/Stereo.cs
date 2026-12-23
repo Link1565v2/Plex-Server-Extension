@@ -444,8 +444,18 @@ public static class Stereo
         {
             if (!Book.Files.TryGetValue(file, out var r)) return true;
             try { if (Stamp(file) != (r.Size, r.Ticks)) return true; } catch (IOException) { return false; }
-            return r.Result == "failed" && r.Tries < 2 || r.Result is "skipped" or "done" && r.Rule != rule;
+            return r.Result == "failed" && (r.Tries < 2 || r.Why == Locked) || r.Result is "skipped" or "done" && r.Rule != rule;
         }
+    }
+
+    const string Locked = "It's a read-only file.";
+
+    /// <summary>Marked read-only: left alone until that's taken off. Looked at afresh each time, as taking it off changes
+    /// neither the size nor the date.</summary>
+    static bool IsLocked(string file)
+    {
+        try { return (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     static string NewName(string start, string end) => Store.PathOf($"{start}-{Guid.NewGuid():N}{end}");
@@ -466,7 +476,7 @@ public static class Stereo
             if (had?.Result == "done") { lock (gate) had.Rule = s.Rule; Save(); } else Note(file, title, "skipped", whyNot, rule: s.Rule);
             return false;
         }
-        if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0) throw new BackupException("It's a read-only file.");
+        if (IsLocked(file)) throw new LaterException(Locked);
         string target = TargetOf(file), dir = Path.GetDirectoryName(file);
         if (target != file && !s.Convert) { Note(file, title, "skipped", $"{Ext(file)} files have to become MKVs, and that's turned off", rule: s.Rule); return false; }
         if (target != file && File.Exists(target)) throw new BackupException($"It has to become an MKV, and there's already a {Path.GetFileName(target)} beside it.");
@@ -680,6 +690,7 @@ public static class Stereo
     {
         var found = new List<StereoItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var locked = new List<string>();
         static IEnumerable<JsonElement> In(JsonElement e, string name) => e.TryGetProperty(name, out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray() : Enumerable.Empty<JsonElement>();
         bool Worth(string f) => f.Length > 0 && !InKept(f) && CanDo(f) && (s.Convert || TargetOf(f) == f) && !seen.Contains(f) && Wanted(f, s.Rule);
         foreach (var (key, type, title) in plex.Sections(ct).Where(x => x.type is "movie" or "show" && !s.Skip.Contains(x.key)))
@@ -709,13 +720,15 @@ public static class Stereo
                         // (one Plex hasn't looked into yet is left until it has)
                         if (tracks.Count == 0) continue;
                         var (plan, _) = Think(new Media { Tracks = tracks.Prepend(new Track { Kind = "video" }).ToList() }, s);
-                        if (plan != null && seen.Add(f)) found.Add(new(f, name, key, plan.Makes));
+                        if (plan == null || !seen.Add(f)) continue;
+                        if (IsLocked(f)) locked.Add(name); else found.Add(new(f, name, key, plan.Makes));
                     }
                 }
                 p.Add(some.Length);
             }
             p.Plain = false;
         }
+        if (locked.Count > 0) Log.Write($"Stereo: {locked.Count:N0} left alone, as {(locked.Count == 1 ? "it's a read-only file" : "they're read-only files")} (take Read-only off in a file's Properties and it's done next time): {string.Join(", ", locked.Take(5))}{(locked.Count > 5 ? "…" : "")}");
         lock (gate) { Book.Left = found.Count; Book.Checked = DateTime.Now; }
         Save();
         return found;

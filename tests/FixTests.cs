@@ -87,6 +87,7 @@ static partial class Tests
         Directory.CreateDirectory(Path.GetDirectoryName(keptFilm));
         File.WriteAllText(keptFilm, "an original");
         File.SetLastWriteTimeUtc(keptFilm, DateTime.UtcNow.AddHours(-2));
+        void Book(StereoBook b) { Store.Save("stereo.json", b); Stereo.Forget(); }
         bool down = false, lists = false;
         int asked = 0;
         using var web = new HttpListener();
@@ -156,6 +157,20 @@ static partial class Tests
                 Check("a kept original that Plex lists as a film isn't done too", found.Count == 1 && found[0].File == film, string.Join(", ", found.Select(x => x.File)));
             }
 
+            // ---- stereo: read-only films
+            Book(new StereoBook { Files = { [film] = new StereoRecord { Title = "Film", Result = "failed", Why = "It's a read-only file.", Tries = 2, Size = new FileInfo(film).Length, Ticks = File.GetLastWriteTimeUtc(film).Ticks, Rule = new StereoSettings().Rule } } });
+            using (var api = new PlexApi())
+            {
+                File.SetAttributes(film, FileAttributes.ReadOnly);
+                var shut = Stereo.Find(new StereoSettings(), api, p, none);
+                bool said = File.ReadAllText(Log.File_).Contains("1 left alone, as it's a read-only file");
+                File.SetAttributes(film, FileAttributes.Normal);
+                var open = Stereo.Find(new StereoSettings(), api, p, none);
+                Check("a read-only film isn't in the run, and the log says so", shut.Count == 0 && said, $"{shut.Count} {said}");
+                Check("...and is once that's taken off, even after failing twice for it before", open.Count == 1 && open[0].File == film, open.Count.ToString());
+            }
+            Book(new StereoBook());
+
             // ---- stereo: Plex stops answering
             string tools = Path.Combine(root, "tools");
             Directory.CreateDirectory(tools);
@@ -213,7 +228,6 @@ static partial class Tests
 
         // ---- stereo: failed ones tried again
         var stamp = new FileInfo(film);
-        void Book(StereoBook b) { Store.Save("stereo.json", b); Stereo.Forget(); }
         Book(new StereoBook { Files = { [film] = new StereoRecord { Title = "Film", Result = "failed", Why = "Plex Media Server isn't answering. Is it running?", Tries = 2, Size = stamp.Length, Ticks = stamp.LastWriteTimeUtc.Ticks, Rule = "2e" } } });
         Check("failed twice: left alone", !Stereo.Wanted(film, "2e"));
         Check("...until asked to try them again", Stereo.RetryFailed() == 1 && Stereo.Wanted(film, "2e") && Stereo.RetryFailed() == 0);

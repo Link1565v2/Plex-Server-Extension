@@ -202,7 +202,7 @@ static partial class Tests
         File.SetAttributes(one, FileAttributes.ReadOnly);
         got = Why(one);
         File.SetAttributes(one, FileAttributes.Normal);
-        Check("read-only: left alone", got.StartsWith("failed") && Untouched(), got);
+        Check("read-only: left alone, and not counted against it", got.StartsWith("later") && Untouched() && Stereo.Wanted(one, "2e"), got);
         string cut = F("Cut.mkv");
         File.WriteAllBytes(cut, whole[..(whole.Length / 2)]);
         got = Why(cut);

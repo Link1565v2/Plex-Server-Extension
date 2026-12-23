@@ -45,7 +45,8 @@ Off until it's turned on.
   renamed, replaced or deleted in the meantime, its original stays 30 days longer, then goes too.
 - **When something's in the way.** If Plex stops answering (it may be updating itself), the run waits ten minutes, then
   stops until next time; nothing is counted against the film. An ffmpeg that gets nowhere for ten minutes is ended. A
-  file that fails twice is left alone: **Try Failed Ones Again**, in What's Been Done, gives those another go.
+  read-only file is left alone, and not counted as a failure, until Read-only is taken off it. A file that fails twice
+  is left alone too: **Try Failed Ones Again**, in What's Been Done, gives those another go.
 - **MKV, MP4 and M4V** keep their name and type, so Plex sees the same film. AVI, WMV and other old types would have to
   become MKVs, which Plex may take for a different file and so lose changes made by hand. They're left alone unless
   that's ticked.
