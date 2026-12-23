@@ -29,8 +29,8 @@ due, the next scheduled backups and night of stereo sound, and the next files in
 ## Stereo Sound
 
 Films and episodes whose sound is surround get one more track: stereo, with the voices at full, everything else turned
-down (30% to start with) and an even loudness. It's made by [ffmpeg](https://ffmpeg.org): the setup can download it
-(a tick box, shown when ffmpeg isn't found already), or one that's installed is found by itself, or choose its folder.
+down (30% to start with) and an even loudness. It's made by [FFmpeg](https://ffmpeg.org), which comes with
+StormKeeper; to use another copy, choose its folder.
 Off until it's turned on.
 
 ![The Stereo Sound tab: how many are done and to do, the hours it runs, which libraries, and the sound settings](docs/screenshots/stereo-sound.png)
@@ -126,7 +126,8 @@ by itself and opens it again after, unless it's busy (then it says so and offers
   checked again just before it runs. A version that's older, or was built before the one you have, is never offered.
 - **Installing** never interrupts a backup, restore or stereo sound: it waits until they've finished. The app closes for about a minute
   while its setup runs with no windows, then goes on in the tray, with the same settings, folder and Start With Windows choice.
-  An update never downloads ffmpeg, and leaves the one you have alone.
+  The FFmpeg that comes with StormKeeper is updated with it (so the whole download is about 44 MB); a copy whose folder you've chosen yourself is
+  never touched, and is still the one used.
 - **If the new version doesn't start**, the one before is put back and says so, and Automatic leaves that version alone. **Roll Back…** goes back
   to the version before the last update whenever you like.
 - **Developer Mode** (off unless turned on, in the same window) is for people changing this app's own code, or running a fork of it. While
@@ -140,6 +141,10 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 ## Building
 
 - Building needs the .NET 10 SDK.
+- FFmpeg is [Gyan Doshi's essentials build](https://www.gyan.dev/ffmpeg/builds), the version and SHA-256 in `tools\ffmpeg.json`: `publish.ps1`
+  downloads it once, to `cache`. `tools\ffmpeg_source.ps1` makes `dist\ffmpeg-<version>-source.zip`, its source and its libraries', which
+  goes on every release beside the setup: without it there's no release. FFmpeg's security fixes only reach people in a new
+  StormKeeper, so look at [its list](https://ffmpeg.org/security.html) now and then.
 - `publish.ps1` makes `dist\StormKeeper.exe` and `dist\StormKeeperSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
   Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
@@ -162,3 +167,8 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 ## Licence
 
 GNU Affero General Public License v3.0, the same as StormAmp. See [LICENSE](LICENSE).
+
+The setup also has FFmpeg in it (`ffmpeg.exe` and `ffprobe.exe`): programs of their own, under the [GNU General Public License,
+version 3](https://www.gnu.org/licenses/gpl-3.0.html), which is in the app's `ffmpeg` folder. Their source, with that of the libraries in them, is
+`ffmpeg-<version>-source.zip`, beside the setup on the [release](https://github.com/Link1565v2/StormKeeper-Public/releases) they came with. FFmpeg is a
+trademark of Fabrice Bellard.

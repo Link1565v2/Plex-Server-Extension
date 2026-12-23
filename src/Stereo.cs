@@ -107,7 +107,7 @@ public static class Stereo
     {
         static bool Has(string d) => !string.IsNullOrWhiteSpace(d) && File.Exists(Path.Combine(d, "ffmpeg.exe")) && File.Exists(Path.Combine(d, "ffprobe.exe"));
         if (!string.IsNullOrWhiteSpace(chosen)) return Has(chosen) ? chosen : null;
-        var places = new List<string> { Path.Combine(AppContext.BaseDirectory, "ffmpeg"), AppContext.BaseDirectory };   // (the setup can put one in ffmpeg)
+        var places = new List<string> { Path.Combine(AppContext.BaseDirectory, "ffmpeg"), AppContext.BaseDirectory };   // (the setup puts one in ffmpeg)
         foreach (var target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
             places.AddRange((Environment.GetEnvironmentVariable("PATH", target) ?? "").Split(';').Select(p => p.Trim().Trim('"')));
         if (places.FirstOrDefault(Has) is string found) return found;

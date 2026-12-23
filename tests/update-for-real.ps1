@@ -30,12 +30,15 @@ New-Item -ItemType Directory "$stock\dist", "$Work\feed", $data | Out-Null
 Copy-Item "$root\src" "$stock\src" -Recurse -Exclude bin, obj
 Copy-Item "$root\setup.iss" $stock
 Copy-Item "$root\dist\matching" "$stock\dist\matching" -Recurse
+New-Item -ItemType Directory "$stock\dist\ffmpeg" | Out-Null
+'the same in all' | Set-Content "$stock\dist\ffmpeg\ffprobe.exe"        # (stand-ins: only where they end up matters here)
 $public = & "$root\tools\make_release_key.ps1" -To "$Work\key.pem" 6>$null | Select-Object -Last 1
 $built = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 foreach ($v in '90.0.1', '90.0.2', '90.0.3') {
     $built++
     dotnet publish "$stock\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none "-p:Version=$v" "-p:BuiltAt=$built" -o "$stock\dist" --nologo -v q
     if ($LASTEXITCODE) { throw 'The build failed' }
+    "from $v" | Set-Content "$stock\dist\ffmpeg\ffmpeg.exe"
     if ($v -eq '90.0.3') { Copy-Item "$env:SystemRoot\System32\where.exe" "$stock\dist\StormKeeper.exe" }     # (closes at once)
     New-Item -ItemType Directory "$Work\feed\$v" | Out-Null
     & $iscc /Q "/DAppVersion=$v" "/DId={{$guid}" "/DIdKey={$guid}" "/DRunValue=$run" "/DOldRunValue=$run Old" "/DOlderRunValue=$run Older" '/DRunningMutex=PlexBackupTestRunning' "/O$Work\feed\$v" "$stock\setup.iss"
@@ -75,7 +78,9 @@ try {
     Write-Host 'Installing 90.0.1'
     Check 'the first one installs' ((Run-It "$Work\feed\90.0.1\StormKeeperSetup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=`"startup`" /DIR=`"$app`"") -eq 0)
     $start = (Get-ItemProperty $runKey).$run
-    'someone else''s' | Set-Content "$app\other.txt"; New-Item -ItemType Directory "$app\ffmpeg" | Out-Null; 'pretend' | Set-Content "$app\ffmpeg\ffmpeg.exe"
+    'someone else''s' | Set-Content "$app\other.txt"; 'theirs' | Set-Content "$app\ffmpeg\other.txt"
+    function FFmpeg { Get-Content "$app\ffmpeg\ffmpeg.exe" }
+    Check 'ffmpeg comes with it' ((FFmpeg) -eq 'from 90.0.1' -and (Test-Path "$app\ffmpeg\ffprobe.exe"))
 
     Write-Host 'An ordinary update, by itself'
     '90.0.2' | Set-Content "$Work\feed\on.txt"
@@ -84,7 +89,8 @@ try {
     [void](Settled)
     Check 'the new version is running, with no window' ((Mine).Count -eq 1 -and (Mine)[0].MainWindowHandle -eq 0)
     Check 'the settings and Start With Windows are as they were' ((Get-FileHash "$data\settings.json").Hash -eq $settings -and $start -and (Get-ItemProperty $runKey).$run -eq $start)
-    Check 'nothing else in its folder is touched' ((Test-Path "$app\other.txt") -and (Get-Content "$app\ffmpeg\ffmpeg.exe") -eq 'pretend')
+    Check 'nothing else in its folder is touched' ((Test-Path "$app\other.txt") -and (Get-Content "$app\ffmpeg\other.txt") -eq 'theirs')
+    Check 'ffmpeg is updated, and only the part that changed is kept' ((FFmpeg) -eq 'from 90.0.2' -and (Get-ChildItem "$u\previous\ffmpeg" -File).Name -eq 'ffmpeg.exe' -and (Get-Content "$u\previous\ffmpeg\ffmpeg.exe") -eq 'from 90.0.1')
     Check 'Windows'' list says the new version' ((Get-ItemProperty $uninstall).DisplayVersion -eq '90.0.2')
     Check 'the version before is kept, and the setup is cleared away' ((Get-Content "$u\previous\version.txt") -eq '90.0.1' -and -not (Test-Path "$u\*Setup-*"))
     $old = @(Get-ChildItem "$u\previous\matching" -Recurse -File).Count
@@ -109,6 +115,7 @@ try {
     $n = Updater @{ RollBack = $true; Version = '90.0.1'; From = '90.0.2'; App = $app }
     Check 'it goes back to the version before' ($n -eq 0 -and (Version) -eq '90.0.1' -and (Mine).Count -eq 1 -and (Get-ItemProperty $uninstall).DisplayVersion -eq '90.0.1') "$n $(Version)"
     Check '...with all its files' (@(Get-ChildItem "$app\matching" -Recurse -File).Count -eq $old -and -not (Test-Path "$u\previous"))
+    Check '...and its ffmpeg' ((FFmpeg) -eq 'from 90.0.1' -and (Get-Content "$app\ffmpeg\ffprobe.exe") -eq 'the same in all')
 
     Write-Host 'A version that won''t start'
     Close-It
@@ -119,6 +126,7 @@ try {
     [void](Settled)
     Check '...which is running, and says so' ((Mine).Count -eq 1 -and -not (State).Last.Ok -and (State).Last.Message -like '*still on 90.0.1*') "$((State).Last.Message)"
     Write-Host "       `"$((State).Last.Message)`""
+    Check '...with its own ffmpeg' ((FFmpeg) -eq 'from 90.0.1' -and (Test-Path "$app\ffmpeg\ffprobe.exe"))
     Check '...and in Windows'' list' ((Get-ItemProperty $uninstall).DisplayVersion -eq '90.0.1')
     Start-Sleep 12
     Check 'Automatic doesn''t try that one again' ((Version) -eq '90.0.1' -and (Mine).Count -eq 1 -and (Get-ItemProperty $runKey).$run -eq $start -and (Get-FileHash "$data\settings.json").Hash -eq $settings)

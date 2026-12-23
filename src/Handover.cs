@@ -12,10 +12,10 @@ namespace PlexBackupApp;
 public static class Handover
 {
     public const string Flag = "--apply-update", Updated = "--updated", Exe = "StormKeeper.exe";
-    // (only these are kept and put back: whoever installed it chose the folder, and other things may be in it. The ffmpeg
-    // the setup can fetch isn't touched by an update)
+    // (only these are kept and put back: whoever installed it chose the folder, and other things may be in it. ffmpeg
+    // is only kept where an update changed it: see Slim)
     static readonly string[] Program_ = { Exe, "unins000.exe", "unins000.dat", "unins000.msg" };
-    const string Dir = "matching";
+    const string Dir = "matching", Tools = "ffmpeg";
 
     static string P(string name) => Updates.PathOf(name);
     static string Runner_ => P("StormKeeperUpdater.exe");
@@ -131,6 +131,7 @@ public static class Handover
         if (why == null && Start(job, job.Version, mutex))
         {
             if (job.RollBack) { Forget(undo); Forget(Previous); }
+            else Slim(Previous, job.App);
             Registered(job.App, job.Version);
             return (new() { Ok = true, At = DateTime.Now, Message = job.RollBack ? $"You're back on {job.Version}." : $"Updated to {job.Version}." }, true);
         }
@@ -158,8 +159,7 @@ public static class Handover
 
     static int Setup(UpdateJob job)
     {
-        // (!ffmpeg: a silent setup would fetch it, without asking, on a PC where it's gone missing)
-        using var p = Process.Start(new ProcessStartInfo(Updates.SetupPath(job.Version), $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /MERGETASKS=\"!ffmpeg\" /DIR=\"{job.App}\" /LOG=\"{P("setup.log")}\"") { UseShellExecute = false, WorkingDirectory = Updates.Folder });
+        using var p = Process.Start(new ProcessStartInfo(Updates.SetupPath(job.Version), $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR=\"{job.App}\" /LOG=\"{P("setup.log")}\"") { UseShellExecute = false, WorkingDirectory = Updates.Folder });
         if (!p.WaitForExit(15 * 60_000)) { p.Kill(true); p.WaitForExit(5000); return -1; }
         Say("The setup finished: " + p.ExitCode);
         return p.ExitCode;
@@ -227,14 +227,34 @@ public static class Handover
     {
         Directory.CreateDirectory(to);
         foreach (var f in Program_) if (File.Exists(Path.Combine(from, f))) Again(() => File.Copy(Path.Combine(from, f), Path.Combine(to, f), true));
-        string d = Path.Combine(from, Dir);
-        if (!Directory.Exists(d)) return;
-        foreach (var f in Directory.GetFiles(d, "*", SearchOption.AllDirectories))
+        foreach (var f in new[] { Dir, Tools }.Select(d => Path.Combine(from, d)).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories)))
         {
             string t = Path.Combine(to, Path.GetRelativePath(from, f));
             Directory.CreateDirectory(Path.GetDirectoryName(t));
             Again(() => File.Copy(f, t, true));
         }
+    }
+
+    /// <summary>ffmpeg is over 200 MB and most updates bring the same one: what's the same in the new version isn't kept twice.
+    /// Going back puts back what was kept, and leaves the rest as it is.</summary>
+    static void Slim(string kept, string app)
+    {
+        string dir = Path.Combine(kept, Tools);
+        try
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                if (Same(f, Path.Combine(app, Path.GetRelativePath(kept, f)))) File.Delete(f);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say(e.Message); }      // (only room lost)
+    }
+
+    static bool Same(string a, string b)
+    {
+        if (!File.Exists(b) || new FileInfo(a).Length != new FileInfo(b).Length) return false;
+        using var x = File.OpenRead(a);
+        using var y = File.OpenRead(b);
+        return Updates.Hash(x) == Updates.Hash(y);
     }
 
     /// <summary>A few tries: antivirus can hold a new file for a moment.</summary>

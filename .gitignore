@@ -6,3 +6,4 @@ dist/
 stormamp-checkout.txt
 private/
 *.pem
+cache/

@@ -62,7 +62,7 @@ partial class MainForm
 
         f.Controls.Add(Lbl("ffmpeg", true, 11f));
         f.Controls.Add(Row(stTools, Btn("Browse…", () => { using var d = new FolderBrowserDialog { Description = "The folder with ffmpeg.exe and ffprobe.exe", UseDescriptionForTitle = true }; if (d.ShowDialog(this) == DialogResult.OK) stTools.Text = d.SelectedPath; })));
-        f.Controls.Add(Note("The free program that does the work. Leave this empty to have it found by itself."));
+        f.Controls.Add(Note("The free program that does the work. Leave this empty to use the one that comes with StormKeeper, or choose the folder of another copy."));
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
         buttons.Controls.Add(Btn("Save", () => SaveStereo()));
@@ -86,7 +86,7 @@ partial class MainForm
         stAtOnce.Value = Math.Clamp(s.AtOnce, 1, 8);
         stKeep.Value = Math.Clamp(s.KeepDays, 0, 90);
         stTools.Text = s.FFmpeg;
-        stTools.PlaceholderText = Stereo.FindTools("") ?? "Not found: install it, or choose its folder";
+        stTools.PlaceholderText = Stereo.FindTools("") ?? "Not found: run StormKeeper's setup again, or choose its folder";
         stSkipped = new(s.Skip);
         foreach (CheckBox c in stLibs.Controls.OfType<CheckBox>()) c.Checked = !stSkipped.Contains((string)c.Tag);
     }
@@ -108,7 +108,7 @@ partial class MainForm
     bool SaveStereo()
     {
         string tools = stTools.Text.Trim().Trim('"');
-        if (Stereo.FindTools(tools) == null && (tools != "" || stNight.Checked)) { Msg.Show(this, tools == "" ? "ffmpeg isn't found. Run the setup again and tick Download ffmpeg, or install it and choose its folder." : "ffmpeg.exe and ffprobe.exe aren't both in that folder.", "Stereo Sound", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+        if (Stereo.FindTools(tools) == null && (tools != "" || stNight.Checked)) { Msg.Show(this, tools == "" ? "ffmpeg isn't found. It comes with StormKeeper: run its setup again, or choose the folder of another copy." : "ffmpeg.exe and ffprobe.exe aren't both in that folder.", "Stereo Sound", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
         var shown = stLibs.Controls.OfType<CheckBox>().ToList();
         // (libraries that couldn't be shown now keep what was chosen for them)
         var skip = stSkipped.Where(k => shown.All(c => (string)c.Tag != k)).Concat(shown.Where(c => !c.Checked).Select(c => (string)c.Tag)).ToList();

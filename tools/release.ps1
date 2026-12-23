@@ -6,6 +6,7 @@
 # setup it makes), so a setup built from older code is never released as this version.
 # The release carries release.json (version, size, SHA-256, what's new, when it was built) and release.json.sig, its signature
 # by the project's own key (-Key; private\release-signing, never in git): the app only takes an update that has them.
+# The source of the ffmpeg in the setup goes on every release beside it, as its licence asks (tools\ffmpeg_source.ps1 makes it).
 # -Beta makes it a pre-release: only copies set to Beta take it.
 param([switch]$DryRun, [switch]$Source, [switch]$Beta, [string]$Key)
 $ErrorActionPreference = 'Stop'
@@ -18,7 +19,7 @@ function Skip($why) { Write-Host "No GitHub release: $why"; exit 0 }
 function Invoke-Git { $ErrorActionPreference = 'Continue'; $o = & git -C $root @args 2>&1; if ($LASTEXITCODE) { throw "git $args failed: $o" }; $o }
 
 function Get-Source {
-    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
+    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss tools/ffmpeg.json) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
     $all = foreach ($f in $files) { "$f " + (Get-FileHash -LiteralPath (Join-Path $root $f) -Algorithm SHA256).Hash }
     (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($all -join "`n"))) -Algorithm SHA256).Hash
 }
@@ -33,6 +34,10 @@ if (-not $Key) { $Key = "$root\private\release-signing\plex-server-extension-rel
 if (-not (Test-Path $Key)) { Skip "the signing key isn't at $Key (copy it back from your backup). A release without it would never be taken by the app" }
 $built = Get-Content $stamp | Select-Object -Index 1
 if ($built -notmatch '^\d{10}$') { Skip "dist\built-from.txt doesn't say when the setup was built (run publish.ps1 again)" }
+$ff = Get-Content "$root\tools\ffmpeg.json" -Raw | ConvertFrom-Json
+$source_ = "$root\dist\ffmpeg-$($ff.version)-source.zip"
+& "$PSScriptRoot\ffmpeg_source.ps1" -Check
+if ($LASTEXITCODE) { Skip "the source of the ffmpeg in the setup isn't in dist, or isn't all there (run tools\ffmpeg_source.ps1). Its licence asks for it beside the setup" }
 $url = (& git -C $root remote get-url origin 2>$null)
 if ($LASTEXITCODE -or $url -notmatch 'github\.com[/:]([^/]+)/([^/.]+?)(\.git)?$') { Skip 'this folder has no GitHub remote' }
 $repo = "$($Matches[1])/$($Matches[2])"
@@ -60,14 +65,17 @@ $notes = @"
 $($changes -join "`n")
 
 ### Install
-Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). Stereo Sound needs [ffmpeg](https://ffmpeg.org): tick Download ffmpeg in the setup, or use one that's installed already.
+Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). [FFmpeg](https://ffmpeg.org) $($ff.version), for Stereo Sound, is inside.
 
 SHA-256: ``$hash``
+
+### FFmpeg's source
+The setup has ``ffmpeg.exe`` and ``ffprobe.exe`` in it: programs of their own, under the [GNU GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html). Their source, with that of the libraries in them, is **ffmpeg-$($ff.version)-source.zip** below. You don't need it to use StormKeeper.
 "@
 
 # Signed before anything's pushed, and checked with the key the app has: a wrong key stops it here.
 & "$PSScriptRoot\sign_release.ps1" -Setup $setup -Version $v -Built $built -Notes ($changes -join "`n") -Beta:$Beta -Key $Key -Out "$root\dist"
-$files = $setup, "$root\dist\release.json", "$root\dist\release.json.sig"
+$files = $setup, "$root\dist\release.json", "$root\dist\release.json.sig", $source_
 
 if ($DryRun) { Write-Host "Would push main to $repo and release $tag with $setup.`n`n$notes"; exit 0 }
 

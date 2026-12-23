@@ -2,6 +2,7 @@
 # dist\StormKeeperSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
 # committed there, and the small Python its installer uses, so both come from a StormAmp checkout: -StormAmp <folder>, or
 # the folder named in stormamp-checkout.txt beside this script (not in git), or ..\StormAmp.
+# ffmpeg and ffprobe go in the setup too: Gyan's build, the version and SHA-256 in tools\ffmpeg.json, kept in cache\.
 # -Beta makes the release a pre-release: only copies set to Beta take it.
 param([string]$StormAmp, [switch]$NoRelease, [switch]$Beta)
 $ErrorActionPreference = 'Stop'
@@ -31,6 +32,36 @@ Set-Content "$m\from.txt" "matcher.py, textsearch.py and parsers.py are StormAmp
 Copy-Item "$PSScriptRoot\matching\match.py" $m
 '{"do":"read","files":[]}' | & "$m\python\python.exe" -I -B "$m\match.py"
 if ($LASTEXITCODE) { throw "The matcher doesn't run" }
+
+# ffmpeg, for Stereo Sound, with its licence and where its source is.
+$ff = Get-Content "$PSScriptRoot\tools\ffmpeg.json" -Raw | ConvertFrom-Json
+$cache = "$PSScriptRoot\cache"; $zip = "$cache\$($ff.zip)"
+New-Item -ItemType Directory -Force $cache | Out-Null
+if (-not (Test-Path $zip)) {
+    Write-Host "Downloading $($ff.zip)"
+    $was = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'      # (its progress bar makes it many times slower)
+    Invoke-WebRequest $ff.url -OutFile "$zip.part" -UseBasicParsing
+    $ProgressPreference = $was
+    Move-Item "$zip.part" $zip -Force
+}
+if ((Get-FileHash $zip).Hash -ne $ff.sha256) { throw "Not the ffmpeg expected: $zip (delete it to download it again)" }
+$to = "$PSScriptRoot\dist\ffmpeg"; $tmp = "$cache\unpacked"
+foreach ($d in $to, $tmp) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+New-Item -ItemType Directory $to | Out-Null
+Expand-Archive $zip $tmp
+$from_ = (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName
+Copy-Item "$from_\bin\ffmpeg.exe", "$from_\bin\ffprobe.exe" $to
+Copy-Item "$from_\LICENSE" "$to\LICENSE.txt"; Copy-Item "$from_\README.txt" "$to\README.txt"
+Remove-Item $tmp -Recurse -Force
+Set-Content "$to\SOURCE.txt" @"
+FFmpeg $($ff.version) (ffmpeg.exe and ffprobe.exe), from https://ffmpeg.org, as built by Gyan Doshi (https://www.gyan.dev/ffmpeg/builds).
+They are programs of their own, not part of StormKeeper, and under the GNU General Public License, version 3: see LICENSE.txt.
+FFmpeg is a trademark of Fabrice Bellard.
+
+Their source code, with that of the libraries in them, is ffmpeg-$($ff.version)-source.zip, free, beside the setup of the StormKeeper version
+they came with: https://github.com/Link1565v2/StormKeeper-Public/releases
+"@
+foreach ($x in 'ffmpeg', 'ffprobe') { $said = & "$to\$x.exe" -hide_banner -version | Select-Object -First 1; if ($LASTEXITCODE -or $said -notlike "$x version $($ff.version)-*") { throw "$x doesn't run, or isn't $($ff.version): $said" } }
 
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 if (Test-Path $iscc) { 
