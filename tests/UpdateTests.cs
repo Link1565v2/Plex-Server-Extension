@@ -180,7 +180,7 @@ static partial class Tests
         // ---- a fork's own releases
         Env.UpdateFeed = null;
         Directory.CreateDirectory(Updates.Folder);
-        Check("releases come from this project", Updates.Feed() is ("https://api.github.com/repos/Link1565v2/StormKeeper/releases?per_page=30", Updates.PublicKey, null));
+        Check("releases come from this project", Updates.Feed() is ("https://api.github.com/repos/Link1565v2/StormKeeper-Public/releases?per_page=30", Updates.PublicKey, null));
         File.WriteAllText(Updates.PathOf("feed.json"), "{\"Repo\": \"someone/their-fork\", \"Key\": \"abc\"}");
         Check("...or a fork's, with its own key", Updates.Feed() is ("https://api.github.com/repos/someone/their-fork/releases?per_page=30", "abc", "someone/their-fork"));
         foreach (string wrong in new[] { "{\"Repo\": \"someone/their-fork\"}", "{\"Repo\": \"../x?y\", \"Key\": \"abc\"}", "nonsense" })

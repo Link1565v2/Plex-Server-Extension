@@ -70,7 +70,7 @@ public class UpdateException(string message) : Exception(message);
 public class Updates
 {
     // (a fork changes these two, or has an updates\feed.json; tools\make_release_key.ps1 makes a key)
-    public const string Repo = "Link1565v2/StormKeeper";
+    public const string Repo = "Link1565v2/StormKeeper-Public";
     public const string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjDohp2AbCmVQMKmIQ8kVcNAevkIDn8I/eg3W0+0crD850DR3QOPa+Wp/2pzJx83kZLZ5nBEYwcG+tQoASUMpCw==";
 
     public const string ListName = "release.json", SignatureName = ListName + ".sig";

@@ -4,7 +4,7 @@
 
 A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
 scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with
-[StormAmp](https://github.com/StormAmp/StormAmp) when that's installed too, but doesn't need it.
+[StormAmp](https://github.com/Link1565v2/StormAmp-Public) when that's installed too, but doesn't need it.
 
 It was called Plex Server Extension until 1.13.0; the new setup updates that one in place. It isn't made by, or connected
 with, Plex: "Plex" is Plex, Inc.'s trademark, used here only to say what the app works with.
@@ -110,7 +110,7 @@ Off until it's turned on.
 
 ## Updates
 
-From 1.13.0 the app updates itself from this project's [releases](https://github.com/Link1565v2/StormKeeper/releases). 1.12.0
+From 1.13.0 the app updates itself from this project's [releases](https://github.com/Link1565v2/StormKeeper-Public/releases). 1.12.0
 and older can't, so that first one has to be installed by hand. Running a new setup yourself always works too: it closes the app
 by itself and opens it again after, unless it's busy (then it says so and offers to try again).
 
