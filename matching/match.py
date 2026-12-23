@@ -1,4 +1,4 @@
-"""Reads playlist files and finds their songs in Plex's library, for Plex Server Extension, with StormAmp's own code: parsers.py and
+"""Reads playlist files and finds their songs in Plex's library, for StormKeeper, with StormAmp's own code: parsers.py and
 matcher.py beside this file are StormAmp's, unchanged (publish.ps1 puts them here). Nothing here talks to Plex.
 
     python match.py    a JSON request on stdin, the answer as JSON on stdout (UTF-8)

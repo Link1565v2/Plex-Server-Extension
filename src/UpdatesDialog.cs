@@ -97,7 +97,7 @@ class UpdatesDialog : Form
             var a = s.Available;
             string cant = updates.WhyNot, running = busy();
             bool asked = updates.Wanted != Updates.Want.Nothing;
-            Say(head, a == null || cant != null ? $"Plex Server Extension {updates.MineText} is installed" : $"Plex Server Extension {a.Version}{(a.Beta ? " (beta)" : "")} is out");
+            Say(head, a == null || cant != null ? $"StormKeeper {updates.MineText} is installed" : $"StormKeeper {a.Version}{(a.Beta ? " (beta)" : "")} is out");
             string installed = a == null ? "" : $"You have {updates.MineText}. ";
             Say(state, cant != null && !s.Developer ? cant
                 : s.Developer ? "Developer Mode is on, so releases aren't looked for."

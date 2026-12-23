@@ -87,6 +87,10 @@ static partial class Tests
         Directory.CreateDirectory(Path.GetDirectoryName(keptFilm));
         File.WriteAllText(keptFilm, "an original");
         File.SetLastWriteTimeUtc(keptFilm, DateTime.UtcNow.AddHours(-2));
+        // (one kept before 1.13.0, when the app and its folder had another name)
+        string keptOld = Path.Combine(root, "lib", Stereo.OldKeptFolder, "261201_050000_Film.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(keptOld));
+        File.Copy(keptFilm, keptOld);
         void Book(StereoBook b) { Store.Save("stereo.json", b); Stereo.Forget(); }
         bool down = false, lists = false;
         int asked = 0;
@@ -103,9 +107,10 @@ static partial class Tests
                     string q = x.Request.Url.AbsolutePath;
                     object one = new { ratingKey = "1", title = "Film", year = 2001, type = "movie", Media = new[] { new { Part = new[] { new { file = film, Stream = new object[] { new { streamType = 2, channels = 6, languageTag = "en", @default = true } } } } } } };
                     object two = new { ratingKey = "2", title = "Film", year = 2001, type = "movie", Media = new[] { new { Part = new[] { new { file = keptFilm, Stream = new object[] { new { streamType = 2, channels = 6, languageTag = "en", @default = true } } } } } } };
+                    object three = new { ratingKey = "3", title = "Film", year = 2001, type = "movie", Media = new[] { new { Part = new[] { new { file = keptOld, Stream = new object[] { new { streamType = 2, channels = 6, languageTag = "en", @default = true } } } } } } };
                     object o = new { totalSize = 0 };
                     if (q == "/library/sections") o = new { Directory = new[] { new { key = "1", type = "movie", title = "Films" } } };
-                    else if (q == "/library/sections/1/all" || q.StartsWith("/library/metadata/")) o = new { totalSize = 2, Metadata = new[] { one, two } };
+                    else if (q == "/library/sections/1/all" || q.StartsWith("/library/metadata/")) o = new { totalSize = 3, Metadata = new[] { one, two, three } };
                     else if (q == "/status/sessions") { asked++; if (down) x.Response.StatusCode = 503; }
                     else if (q == "/playlists" && lists) o = new { totalSize = 1, Metadata = new[] { new { ratingKey = "9", title = "Evening" } } };
                     else if (q == "/playlists/9/items" && lists) o = new { totalSize = 1, Metadata = new[] { one } };

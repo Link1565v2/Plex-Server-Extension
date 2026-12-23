@@ -11,7 +11,7 @@ public static class Env
 {
     static string V(string name) => Environment.GetEnvironmentVariable("PLEXBACKUP_" + name) is { Length: > 0 } s ? s : null;
 
-    // (the app was called Plex Backup until 1.6.0, and its settings stay where they were)
+    // (the app was called Plex Backup until 1.6.0 and Plex Server Extension until 1.13.0, and its settings stay where they were)
     public static string Data = V("DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Plex Backup");
     public static string PlexData = V("PLEX_DATA");
     public static string PlexExe = V("PLEX_EXE");
@@ -23,7 +23,7 @@ public static class Env
     public static string StormAmpKey = V("STORMAMP_KEY") ?? @"Software\StormAmp";                   // (under HKCU)
     public static string StormAmpFolder = V("STORMAMP_FOLDER");                                     // "none": not installed
     // (a test copy never rewrites the real one's Start With Windows entry)
-    public static string RunValue = V("RUN_VALUE") ?? (V("DATA") == null ? "Plex Server Extension" : "Plex Server Extension Test");
+    public static string RunValue = V("RUN_VALUE") ?? (V("DATA") == null ? "StormKeeper" : "StormKeeper Test");
     public static bool IsTest => V("DATA") != null;
 
     // ---- updates (only ever changed for a test copy)

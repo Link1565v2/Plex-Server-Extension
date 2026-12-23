@@ -17,7 +17,7 @@ partial class MainForm : Form
         this.updates = updates;
         this.tryUpdate = tryUpdate;
         this.quit = quit;
-        Text = "Plex Server Extension";
+        Text = "StormKeeper";
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(820, 720);
@@ -347,7 +347,7 @@ partial class MainForm : Form
     readonly TextBox folder = new() { Width = 440, Margin = new Padding(0, 6, 8, 4) };
     readonly Dictionary<Kind, (ComboBox repeat, ComboBox day, TimeBox time, NumericUpDown keep)> plans = new();
     readonly CheckBox stopPlex = Chk("Stop Plex while copying"), dated = Chk("Plex's own dated database copies"), cache = Chk("Cache and update downloads"),
-        cleanAccess = Chk("Clean up old backups made by external method too (they count towards the number kept)"), logs = Chk("Logs and crash reports"), startup = Chk("Start Plex Server Extension with Windows (in the tray)"), notify = Chk("Show a notification when a backup finishes (one that goes wrong always does)");
+        cleanAccess = Chk("Clean up old backups made by external method too (they count towards the number kept)"), logs = Chk("Logs and crash reports"), startup = Chk("Start StormKeeper with Windows (in the tray)"), notify = Chk("Show a notification when a backup finishes (one that goes wrong always does)");
     readonly CheckBox keepPlex = Chk("Keep Plex running");
     readonly Label stormNote = Lbl(""), chosen = Lbl(""), keepPlexNote = Lbl("");
     readonly TextBox listFolder = new() { Width = 440, Margin = new Padding(0, 6, 8, 4), PlaceholderText = "In the backup folder, with the others" };
@@ -575,7 +575,7 @@ partial class MainForm : Form
         var page = Page("Activity");
         var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
         row.Controls.Add(Btn("Open Log File", () => { if (File.Exists(Log.File_)) Process.Start(new ProcessStartInfo(Log.File_) { UseShellExecute = true })?.Dispose(); }));
-        row.Controls.Add(Btn("Quit Plex Server Extension", quit));
+        row.Controls.Add(Btn("Quit StormKeeper", quit));
         page.Controls.Add(log);
         page.Controls.Add(row);
         return page;

@@ -1,8 +1,13 @@
-# Plex Server Extension
+![StormKeeper: backups and clear stereo sound for Plex Media Server](branding/stormkeeper-banner.png)
+
+# StormKeeper for Plex Media Server
 
 A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
 scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with
 [StormAmp](https://github.com/StormAmp/StormAmp) when that's installed too, but doesn't need it.
+
+It was called Plex Server Extension until 1.13.0; the new setup updates that one in place. It isn't made by, or connected
+with, Plex: "Plex" is Plex, Inc.'s trademark, used here only to say what the app works with.
 
 ![The Status tab: each kind of backup, when it last ran and when it runs next](docs/screenshots/status.png)
 
@@ -39,7 +44,7 @@ Off until it's turned on.
 - **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and
   sound track has to be the same, byte for byte, with the HDR details, the right length and in step; and every subtitle,
   font and chapter has to be there (those are counted, not compared). If anything differs, the original stays.
-- **Originals** are kept for 7 days in `Plex Server Extension Originals` at the top of the same drive (so keeping one
+- **Originals** are kept for 7 days in `StormKeeper Originals` at the top of the same drive (so keeping one
   is a rename, not a copy; a `.plexignore` there keeps Plex out of it), then deleted. **What's Been
   Done** can put one back until then, and says how many are kept and how much room they take. If the film has been
   renamed, replaced or deleted in the meantime, its original stays 30 days longer, then goes too.
@@ -93,8 +98,8 @@ Off until it's turned on.
   minutes between tries, and never starts Plex while a backup or restore has it stopped. It only works while you're signed
   in to Windows. Where StormAmp's service is doing it, that one does and this one stands back.
 - **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
-- **Uninstalling** leaves your backups, the settings folder, any kept originals (`Plex Server Extension Originals` on
-  each media drive) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
+- **Uninstalling** leaves your backups, the settings folder, any kept originals (`StormKeeper Originals` on
+  each media drive, or `Plex Server Extension Originals` for ones kept before 1.13.0) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
 - **It needs the .NET 10 Desktop Runtime (x64)** from Microsoft. The setup looks for it first; without it, it changes
   nothing and offers the download page.
 - **Updating** is done by the app itself, or by hand: see [Updates](#updates).
@@ -105,7 +110,7 @@ Off until it's turned on.
 
 ## Updates
 
-From 1.13.0 the app updates itself from this project's [releases](https://github.com/Link1565v2/Plex-Server-Extension/releases). 1.12.0
+From 1.13.0 the app updates itself from this project's [releases](https://github.com/Link1565v2/StormKeeper/releases). 1.12.0
 and older can't, so that first one has to be installed by hand. Running a new setup yourself always works too: it closes the app
 by itself and opens it again after, unless it's busy (then it says so and offers to try again).
 
@@ -130,12 +135,12 @@ by itself and opens it again after, unless it's busy (then it says so and offers
 - **A fork with releases of its own**: `tools\make_release_key.ps1` makes its key. Put the public half and the repository in `src\Updates.cs`
   (`PublicKey`, `Repo`), or, for one PC, in `updates\feed.json` in the settings folder: `{"Repo": "owner/name", "Key": "the public key"}`.
 
-Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup` (the app's name until 1.6.0).
+Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup` (the app's name until 1.6.0; it was Plex Server Extension from then until 1.13.0).
 
 ## Building
 
 - Building needs the .NET 10 SDK.
-- `publish.ps1` makes `dist\PlexServerExtension.exe` and `dist\PlexServerExtensionSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
+- `publish.ps1` makes `dist\StormKeeper.exe` and `dist\StormKeeperSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
   Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
   (`tools\release.ps1`, which can also be run alone; `-DryRun` shows what it would do). It does nothing if anything is
@@ -144,6 +149,7 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   needs a version number of its own).
 - Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
   safe**: without it no installed copy would take another update. Without the key there's no release.
+- `tools\make_brand.ps1` draws the icon and everything in `branding`, to go with StormAmp's.
 - `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
   never touch the real one's data, its registry key or StormAmp's. They do run the real Plex's own `Plex SQLite.exe`, on

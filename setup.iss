@@ -1,34 +1,40 @@
-; Plex Server Extension's installer, built by publish.ps1. For this Windows user only, no admin; the person picks the folder.
+; StormKeeper's installer, built by publish.ps1. For this Windows user only, no admin; the person picks the folder.
 ; Uninstalling leaves the backups, and the settings in %LOCALAPPDATA%\Plex Backup.
-; It was called Plex Backup until 1.6.0. The same Id, so this updates that one: its program file and shortcuts go, and
-; its Start With Windows entry is carried over.
-; Setup closes a Plex Server Extension that's running by itself (PlexServerExtension.exe --quit), once Install is pressed, and opens it again
+; It was called Plex Backup until 1.6.0, then Plex Server Extension until 1.13.0. The same Id, so this updates those: their
+; program files and shortcuts go, and their Start With Windows entry is carried over.
+; Setup closes a StormKeeper that's running by itself (StormKeeper.exe --quit), once Install is pressed, and opens it again
 ; afterwards. One that's busy is never closed: Setup says so and offers to try again (a silent one stops).
 #ifndef RunningMutex
   #define RunningMutex "PlexBackupRunning"
 #endif
 #ifndef Id
+  ; (the old shortcuts are only the real one's to take away, never a test setup's)
+  #define TheRealOne
   ; (Id for Windows, doubled brace and all; IdKey as it is in the registry)
   #define IdKey "{3B0E6A57-5D0C-4C1B-9E0F-7A41C2D98F16}"
   #define Id "{{3B0E6A57-5D0C-4C1B-9E0F-7A41C2D98F16}"
 #endif
 #ifndef RunValue
-  #define RunValue "Plex Server Extension"
+  #define RunValue "StormKeeper"
 #endif
+; (a test setup says its own for both of these, or it would take away the real one's)
 #ifndef OldRunValue
-  #define OldRunValue "Plex Backup"
+  #define OldRunValue "Plex Server Extension"
+#endif
+#ifndef OlderRunValue
+  #define OlderRunValue "Plex Backup"
 #endif
 #ifndef OutName
-  #define OutName "PlexServerExtensionSetup"
+  #define OutName "StormKeeperSetup"
 #endif
 
 [Setup]
 AppId={#Id}
-AppName=Plex Server Extension
+AppName=StormKeeper
 AppVersion={#AppVersion}
-AppVerName=Plex Server Extension {#AppVersion}
-AppPublisher=Plex Server Extension
-DefaultDirName={autopf}\Plex Server Extension
+AppVerName=StormKeeper {#AppVersion}
+AppPublisher=StormKeeper
+DefaultDirName={autopf}\StormKeeper
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -38,40 +44,45 @@ MinVersion=10.0.17763
 OutputDir=dist
 OutputBaseFilename={#OutName}
 SetupIconFile=src\app.ico
-UninstallDisplayIcon={app}\PlexServerExtension.exe
+UninstallDisplayIcon={app}\StormKeeper.exe
 CloseApplications=no
 WizardStyle=modern
 ; (for the zip ffmpeg comes in)
 ArchiveExtraction=full
 
 [Tasks]
-Name: startmenu; Description: "Put Plex Server Extension in the Start menu"
-Name: desktopicon; Description: "Put Plex Server Extension on the desktop"; Flags: unchecked
+Name: startmenu; Description: "Put StormKeeper in the Start menu"
+Name: desktopicon; Description: "Put StormKeeper on the desktop"; Flags: unchecked
 
-Name: "startup"; Description: "Start Plex Server Extension with Windows (in the tray)"
+Name: "startup"; Description: "Start StormKeeper with Windows (in the tray)"
 
 ; Only offered when no ffmpeg is found already. A Windows build from gyan.dev, checked against the hash it publishes.
 Name: "ffmpeg"; Description: "Download ffmpeg, for Stereo Sound (about 115 MB, from gyan.dev)"; Check: NoFFmpeg
 
 [Files]
-Source: "dist\PlexServerExtension.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\StormKeeper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\matching\*"; DestDir: "{app}\matching"; Flags: ignoreversion recursesubdirs
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\matching"
 Type: files; Name: "{app}\PlexBackup.exe"
+Type: files; Name: "{app}\PlexServerExtension.exe"
+#ifdef TheRealOne
 Type: files; Name: "{userprograms}\Plex Backup.lnk"
 Type: files; Name: "{userdesktop}\Plex Backup.lnk"
+Type: files; Name: "{userprograms}\Plex Server Extension.lnk"
+Type: files; Name: "{userdesktop}\Plex Server Extension.lnk"
+#endif
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ffmpeg"
 
 [Icons]
-Name: "{userprograms}\Plex Server Extension"; Filename: "{app}\PlexServerExtension.exe"; Tasks: startmenu
-Name: "{userdesktop}\Plex Server Extension"; Filename: "{app}\PlexServerExtension.exe"; Tasks: desktopicon
+Name: "{userprograms}\StormKeeper"; Filename: "{app}\StormKeeper.exe"; Tasks: startmenu
+Name: "{userdesktop}\StormKeeper"; Filename: "{app}\StormKeeper.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\PlexServerExtension.exe"; Description: "Open Plex Server Extension"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\StormKeeper.exe"; Description: "Open StormKeeper"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 ; (Start With Windows is written in CurStepChanged, and is the app's own setting afterwards: only taken away here)
@@ -148,13 +159,13 @@ begin
     Log('ffmpeg: ' + GetExceptionMessage);
     if not WizardSilent then
       MsgBox('ffmpeg couldn''t be downloaded (' + GetExceptionMessage + ').' + #13#10#13#10 +
-        'Plex Server Extension is installed. For Stereo Sound, run this setup again later, or install ffmpeg and choose its folder on the Stereo Sound page.', mbInformation, MB_OK);
+        'StormKeeper is installed. For Stereo Sound, run this setup again later, or install ffmpeg and choose its folder on the Stereo Sound page.', mbInformation, MB_OK);
   end;
 end;
 
 function StartsNow: Boolean;
 begin
-  Result := RegValueExists(HKCU, RunKey, '{#RunValue}') or RegValueExists(HKCU, RunKey, '{#OldRunValue}');
+  Result := RegValueExists(HKCU, RunKey, '{#RunValue}') or RegValueExists(HKCU, RunKey, '{#OldRunValue}') or RegValueExists(HKCU, RunKey, '{#OlderRunValue}');
 end;
 
 // The .NET 10 Desktop Runtime (x64), where .NET's own setup says it is, or where it always goes.
@@ -178,7 +189,7 @@ begin
   if Result then Exit;
   Log('The .NET 10 Desktop Runtime (x64) isn''t installed, so nothing was changed');
   if WizardSilent then Exit;
-  if MsgBox('Plex Server Extension needs the .NET 10 Desktop Runtime (x64) from Microsoft, and it isn''t on this PC. Nothing has been changed.' + #13#10#13#10 +
+  if MsgBox('StormKeeper needs the .NET 10 Desktop Runtime (x64) from Microsoft, and it isn''t on this PC. Nothing has been changed.' + #13#10#13#10 +
     'Open the page to download it? Run this setup again once it''s installed.', mbConfirmation, MB_YESNO) = IDYES then
     ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
@@ -201,13 +212,14 @@ begin
   // (a silent update asks nothing, so it stays as it was)
   if Updating and not TasksSeen then Wanted := StartsNow else Wanted := WizardIsTaskSelected('startup');
   if Wanted then
-    RegWriteStringValue(HKCU, RunKey, '{#RunValue}', ExpandConstant('"{app}\PlexServerExtension.exe" --hidden'))
+    RegWriteStringValue(HKCU, RunKey, '{#RunValue}', ExpandConstant('"{app}\StormKeeper.exe" --hidden'))
   else
     RegDeleteValue(HKCU, RunKey, '{#RunValue}');
   RegDeleteValue(HKCU, RunKey, '{#OldRunValue}');
+  RegDeleteValue(HKCU, RunKey, '{#OlderRunValue}');
 end;
 
-// Empty once Plex Server Extension isn't running; else why it still is.
+// Empty once StormKeeper isn't running; else why it still is.
 function CloseRunning(Exe: String): String;
 var
   Code: Integer;
@@ -215,12 +227,12 @@ begin
   Result := '';
   if not CheckForMutexes('{#RunningMutex}') then Exit;
   if not Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := 3;
-  Log('Plex Server Extension --quit: ' + IntToStr(Code));
+  Log('StormKeeper --quit: ' + IntToStr(Code));
   if Code = 0 then WasClosed := True
   else if Code = 2 then
-    Result := 'Plex Server Extension is busy: a backup, restore or clean-up is running, or one of its windows is waiting for an answer. It''s been left running.' + #13#10#13#10 + 'Try again when it''s finished.'
+    Result := 'StormKeeper is busy: a backup, restore or clean-up is running, or one of its windows is waiting for an answer. It''s been left running.' + #13#10#13#10 + 'Try again when it''s finished.'
   else if CheckForMutexes('{#RunningMutex}') then
-    Result := 'Plex Server Extension is running, and this older version can''t be closed from here. Right-click its icon in the system tray, choose Quit, then try again.';
+    Result := 'StormKeeper is running, and this older version can''t be closed from here. Right-click its icon in the system tray, choose Quit, then try again.';
 end;
 
 function CloseOrAsk(Exe: String; Silent: Boolean): String;
@@ -234,8 +246,8 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not CheckForMutexes('{#RunningMutex}') then Exit;
-  ExtractTemporaryFile('PlexServerExtension.exe');
-  Result := CloseOrAsk(ExpandConstant('{tmp}\PlexServerExtension.exe'), WizardSilent);
+  ExtractTemporaryFile('StormKeeper.exe');
+  Result := CloseOrAsk(ExpandConstant('{tmp}\StormKeeper.exe'), WizardSilent);
 end;
 
 // It was running before, so it is again, whether or not the window's wanted (and if Setup was stopped part way).
@@ -245,12 +257,13 @@ var
   Exe: String;
 begin
   if not WasClosed then Exit;
-  Exe := ExpandConstant('{app}\PlexServerExtension.exe');
+  Exe := ExpandConstant('{app}\StormKeeper.exe');
+  if not FileExists(Exe) then Exe := ExpandConstant('{app}\PlexServerExtension.exe');
   if not FileExists(Exe) then Exe := ExpandConstant('{app}\PlexBackup.exe');
   if FileExists(Exe) and not CheckForMutexes('{#RunningMutex}') then Exec(Exe, '--hidden', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function InitializeUninstall: Boolean;
 begin
-  Result := CloseOrAsk(ExpandConstant('{app}\PlexServerExtension.exe'), UninstallSilent) = '';
+  Result := CloseOrAsk(ExpandConstant('{app}\StormKeeper.exe'), UninstallSilent) = '';
 end;

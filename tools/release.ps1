@@ -1,4 +1,4 @@
-# Puts dist\PlexServerExtensionSetup.exe on GitHub as a release, once per version: run by publish.ps1 after a build, or alone.
+# Puts dist\StormKeeperSetup.exe on GitHub as a release, once per version: run by publish.ps1 after a build, or alone.
 # Only a version that has no release yet, and only from committed work: main is pushed first, so the release's tag is the
 # code the setup was built from. -DryRun says what would happen and shows the notes, and changes nothing.
 # Uses the GitHub sign-in Git already keeps for pushing (it never prints it).
@@ -10,7 +10,7 @@
 param([switch]$DryRun, [switch]$Source, [switch]$Beta, [string]$Key)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$setup = "$root\dist\PlexServerExtensionSetup.exe"
+$setup = "$root\dist\StormKeeperSetup.exe"
 $v = ([xml](Get-Content "$root\src\PlexBackup.csproj")).Project.PropertyGroup.Version
 $tag = "v$v"
 
@@ -60,7 +60,7 @@ $notes = @"
 $($changes -join "`n")
 
 ### Install
-Download **PlexServerExtensionSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). Stereo Sound needs [ffmpeg](https://ffmpeg.org): tick Download ffmpeg in the setup, or use one that's installed already.
+Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). Stereo Sound needs [ffmpeg](https://ffmpeg.org): tick Download ffmpeg in the setup, or use one that's installed already.
 
 SHA-256: ``$hash``
 "@
@@ -73,7 +73,7 @@ if ($DryRun) { Write-Host "Would push main to $repo and release $tag with $setup
 
 # Made as a draft, and only shown to anyone once the setup and its signed list are on it.
 Invoke-Git push -q origin main | Out-Null
-$body = @{ tag_name = $tag; target_commitish = (Invoke-Git rev-parse HEAD); name = "Plex Server Extension $v"; body = $notes; draft = $true; prerelease = [bool]$Beta } | ConvertTo-Json
+$body = @{ tag_name = $tag; target_commitish = (Invoke-Git rev-parse HEAD); name = "StormKeeper $v"; body = $notes; draft = $true; prerelease = [bool]$Beta } | ConvertTo-Json
 $rel = Invoke-RestMethod "$api/releases" -Method Post -Headers $h -Body $body -ContentType 'application/json'
 try {
     foreach ($f in $files) {

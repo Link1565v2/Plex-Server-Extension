@@ -5,10 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
-    <AssemblyName>PlexServerExtension</AssemblyName>
+    <AssemblyName>StormKeeper</AssemblyName>
     <RootNamespace>PlexBackupApp</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Product>Plex Server Extension</Product>
+    <Product>StormKeeper</Product>
     <Version>1.13.0</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>false</InvariantGlobalization>

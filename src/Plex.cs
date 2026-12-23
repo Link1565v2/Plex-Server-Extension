@@ -224,7 +224,7 @@ public static class PlexStopped
 
     public static void Begin()
     {
-        try { Directory.CreateDirectory(Env.Data); File.WriteAllText(Note, "Plex is stopped for a backup, and is started again when Plex Server Extension is done."); }
+        try { Directory.CreateDirectory(Env.Data); File.WriteAllText(Note, "Plex is stopped for a backup, and is started again when StormKeeper is done."); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -263,7 +263,7 @@ public static class KeepPlexPause
         using var k = Registry.CurrentUser.OpenSubKey(Env.StormAmpKey, true);
         if (k?.GetValue(Value) is not int on || on != 1) return;
         Directory.CreateDirectory(Env.Data);
-        File.WriteAllText(Note, "StormAmp's Keep Plex Running is paused, and goes back on when Plex Server Extension is done.");
+        File.WriteAllText(Note, "StormAmp's Keep Plex Running is paused, and goes back on when StormKeeper is done.");
         k.SetValue(Value, 0, RegistryValueKind.DWord);
         Log.Write("Paused StormAmp's Keep Plex Running");
     }

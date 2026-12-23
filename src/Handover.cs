@@ -11,14 +11,14 @@ namespace PlexBackupApp;
 /// for the app to say. It never shows a window.</summary>
 public static class Handover
 {
-    public const string Flag = "--apply-update", Updated = "--updated", Exe = "PlexServerExtension.exe";
+    public const string Flag = "--apply-update", Updated = "--updated", Exe = "StormKeeper.exe";
     // (only these are kept and put back: whoever installed it chose the folder, and other things may be in it. The ffmpeg
     // the setup can fetch isn't touched by an update)
     static readonly string[] Program_ = { Exe, "unins000.exe", "unins000.dat", "unins000.msg" };
     const string Dir = "matching";
 
     static string P(string name) => Updates.PathOf(name);
-    static string Runner_ => P("PlexServerExtensionUpdater.exe");
+    static string Runner_ => P("StormKeeperUpdater.exe");
     static string Previous => P("previous");
 
     public record Up(string Version, int Pid);

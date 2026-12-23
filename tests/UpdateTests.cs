@@ -47,7 +47,7 @@ static partial class Tests
         {
             byte[] setup = Encoding.ASCII.GetBytes($"the setup of {version} " + new string('x', 300_000));
             byte[] l = JsonSerializer.SerializeToUtf8Bytes(new { version = says ?? version, size = setup.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(setup)), beta = beta ?? pre, built, notes = "- New in " + version });
-            var mine = new Dictionary<string, byte[]> { ["PlexServerExtensionSetup.exe"] = swap ?? setup };
+            var mine = new Dictionary<string, byte[]> { ["StormKeeperSetup.exe"] = swap ?? setup };
             if (list) { mine["release.json"] = l; mine["release.json.sig"] = Encoding.ASCII.GetBytes(Convert.ToBase64String(key.SignData(l, HashAlgorithmName.SHA256))); }
             foreach (var (n, b) in mine) files[$"/{version}/{n}"] = b;
             releases.Add(new { tag_name = "v" + version, draft, prerelease = pre, body = "not signed: never shown", assets = mine.Select(f => new { name = f.Key, size = f.Value.Length, browser_download_url = $"{Url}/{version}/{f.Key}" }).ToArray() });
@@ -87,7 +87,7 @@ static partial class Tests
         Check("...and isn't downloaded or told of again", told.Count == 1 && web.Asked.Count(q => q.Contains("Setup.exe")) == 1);
         Check("...also after a restart", New(true).State.Available is { Version: "1.6.0", Ready: true });
         var heads = web.Asked.SelectMany(q => q.Split("\r\n").Skip(1)).Where(h => h != "").Select(h => h.Split(':')[0].ToLower()).Distinct().Order().ToList();
-        Check("nothing about the person or the PC is sent", heads.SequenceEqual(new[] { "accept", "host", "user-agent" }) && web.Asked.All(q => q.Contains("User-Agent: Plex-Server-Extension\r\n")), string.Join(", ", heads));
+        Check("nothing about the person or the PC is sent", heads.SequenceEqual(new[] { "accept", "host", "user-agent" }) && web.Asked.All(q => q.Contains("User-Agent: StormKeeper\r\n")), string.Join(", ", heads));
         u.Choose(UpdateMode.Ask, true);
         Check("choosing Beta drops what was on offer", u.State.Available == null && !File.Exists(Setup("1.6.0")));
         u.LookAndFetch();
@@ -128,7 +128,7 @@ static partial class Tests
         Refused("an older release, or the same", null, () => { web.Add("1.4.0", key, 5000); web.Add("1.5.0", key, 5000); });
         Refused("a higher number built before this copy", null, () => web.Add("1.6.0", key, 999));
         Refused("a beta its release calls stable", null, () => web.Add("1.6.0", key, 2000, beta: true));
-        Refused("a download that's cut short", "cut short", () => { web.Add("1.6.0", key, 2000); web.CutShort = "/1.6.0/PlexServerExtensionSetup.exe"; }, true);
+        Refused("a download that's cut short", "cut short", () => { web.Add("1.6.0", key, 2000); web.CutShort = "/1.6.0/StormKeeperSetup.exe"; }, true);
         Refused("GitHub saying it's had too many questions: no notification", "too many questions", () => { web.Add("1.6.0", key, 2000); web.Status = 403; });
         web.Clear(); web.Add("1.6.0", key, 2000); web.Add("1.7.0", other, 3000);
         u = New(); u.LookAndFetch();
@@ -180,7 +180,7 @@ static partial class Tests
         // ---- a fork's own releases
         Env.UpdateFeed = null;
         Directory.CreateDirectory(Updates.Folder);
-        Check("releases come from this project", Updates.Feed() is ("https://api.github.com/repos/Link1565v2/Plex-Server-Extension/releases?per_page=30", Updates.PublicKey, null));
+        Check("releases come from this project", Updates.Feed() is ("https://api.github.com/repos/Link1565v2/StormKeeper/releases?per_page=30", Updates.PublicKey, null));
         File.WriteAllText(Updates.PathOf("feed.json"), "{\"Repo\": \"someone/their-fork\", \"Key\": \"abc\"}");
         Check("...or a fork's, with its own key", Updates.Feed() is ("https://api.github.com/repos/someone/their-fork/releases?per_page=30", "abc", "someone/their-fork"));
         foreach (string wrong in new[] { "{\"Repo\": \"someone/their-fork\"}", "{\"Repo\": \"../x?y\", \"Key\": \"abc\"}", "nonsense" })

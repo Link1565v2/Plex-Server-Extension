@@ -70,7 +70,7 @@ public class UpdateException(string message) : Exception(message);
 public class Updates
 {
     // (a fork changes these two, or has an updates\feed.json; tools\make_release_key.ps1 makes a key)
-    public const string Repo = "Link1565v2/Plex-Server-Extension";
+    public const string Repo = "Link1565v2/StormKeeper";
     public const string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjDohp2AbCmVQMKmIQ8kVcNAevkIDn8I/eg3W0+0crD850DR3QOPa+Wp/2pzJx83kZLZ5nBEYwcG+tQoASUMpCw==";
 
     public const string ListName = "release.json", SignatureName = ListName + ".sig";
@@ -79,7 +79,7 @@ public class Updates
 
     public static string Folder => Store.PathOf("updates");
     public static string PathOf(string name) => Path.Combine(Folder, name);
-    public static string SetupPath(string version) => PathOf($"PlexServerExtensionSetup-{version}.exe");
+    public static string SetupPath(string version) => PathOf($"StormKeeperSetup-{version}.exe");
 
     // ---- what's running (a test says its own)
     public Version Mine = Normal(typeof(Updates).Assembly.GetName().Version);
@@ -192,7 +192,7 @@ public class Updates
     static void ClearSetups(string but)
     {
         if (!Directory.Exists(Folder)) return;
-        foreach (var f in Directory.GetFiles(Folder, "PlexServerExtensionSetup-*"))
+        foreach (var f in Directory.GetFiles(Folder, "StormKeeperSetup-*"))
             if (f != but) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -201,7 +201,7 @@ public class Updates
     static HttpClient Client()
     {
         var c = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20), UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("Plex-Server-Extension");      // (GitHub wants one; the same for everybody)
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("StormKeeper");      // (GitHub wants one; the same for everybody)
         return c;
     }
 
@@ -345,7 +345,7 @@ public class Updates
             foreach (var a in all.EnumerateArray())
                 if (a.TryGetProperty("name", out var n) && a.TryGetProperty("browser_download_url", out var u) && a.TryGetProperty("size", out var z) && z.TryGetInt64(out long size))
                     files[n.GetString()] = (u.GetString(), size);
-        const string setup = "PlexServerExtensionSetup.exe";
+        const string setup = "StormKeeperSetup.exe";
         if (!files.ContainsKey(ListName) || !files.ContainsKey(SignatureName) || !files.ContainsKey(setup)) throw new UpdateException("has no signed list");
         if (!new[] { ListName, SignatureName, setup }.All(f => Safe(files[f].url))) throw new UpdateException("has files that aren't at https addresses");
         var list = await Get(files[ListName].url, 64 << 10, "application/octet-stream", ct);
@@ -452,14 +452,14 @@ public class Updates
             Save();
             s = State;
         }
-        if (say) Told?.Invoke($"Plex Server Extension {s.Available.Version} is {(s.Available.Ready ? "ready to install" : "out")}", "Click here to see what's new.", true);
+        if (say) Told?.Invoke($"StormKeeper {s.Available.Version} is {(s.Available.Ready ? "ready to install" : "out")}", "Click here to see what's new.", true);
     }
 
     /// <summary>What Check for Updates found, in a line.</summary>
     public string Found()
     {
         var a = State.Available;
-        return WhyNot ?? (Error != "" ? Error : a == null ? $"Plex Server Extension {MineText} is up to date." : $"Plex Server Extension {a.Version} is {(a.Ready ? "ready to install" : "out")}.");
+        return WhyNot ?? (Error != "" ? Error : a == null ? $"StormKeeper {MineText} is up to date." : $"StormKeeper {a.Version} is {(a.Ready ? "ready to install" : "out")}.");
     }
 
     /// <summary>What may be done now: what was asked for, or an Automatic install when it's quiet: nothing has run for 15 minutes,
@@ -522,7 +522,7 @@ public class Updates
             Save();
         }
         Log.Write("Updates: " + r.Message);
-        Told?.Invoke(r.Ok ? "Plex Server Extension" : "The update didn't work", r.Message, r.Ok);
+        Told?.Invoke(r.Ok ? "StormKeeper" : "The update didn't work", r.Message, r.Ok);
         Tell();
     }
 }

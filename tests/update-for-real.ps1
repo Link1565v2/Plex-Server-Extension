@@ -9,20 +9,20 @@ if ((Test-Path $Work) -and (Get-ChildItem $Work -Force)) { throw 'Give a new, em
 $Work = (New-Item -ItemType Directory -Force $Work).FullName
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 $guid = [guid]::NewGuid().ToString().ToUpper()
-$run = 'Plex Server Extension Update Test'
+$run = 'StormKeeper Update Test'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $uninstall = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{$guid}_is1"
-$app = "$Work\app"; $data = "$Work\data"; $exe = "$app\PlexServerExtension.exe"; $u = "$data\updates"
+$app = "$Work\app"; $data = "$Work\data"; $exe = "$app\StormKeeper.exe"; $u = "$data\updates"
 $script:bad = 0
 function Check($what, $ok, $more = '') { Write-Host "$(if ($ok) { '  ok  ' } else { ' FAIL ' }) $what$(if (-not $ok) { "  -> $more" })"; if (-not $ok) { $script:bad++ } }
 function Until($seconds, $what) { $t = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $t) { try { if (& $what) { return $true } } catch { }; Start-Sleep -Milliseconds 500 }; $false }
-function Mine { @(Get-Process PlexServerExtension, PlexServerExtensionUpdater -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Work\*" }) }
+function Mine { @(Get-Process StormKeeper, StormKeeperUpdater -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Work\*" }) }
 function Version { (Get-Item $exe).VersionInfo.ProductVersion -replace '\+.*' }
 function Run-It($file, $what) { $p = Start-Process $file $what -PassThru; if (-not $p.WaitForExit(300000)) { throw "$file is still going" }; $p.ExitCode }
 function State { Get-Content "$data\updates.json" -Raw | ConvertFrom-Json }
 function Look-Again { $s = State; $s.Failed = ''; $s.LastLook = '0001-01-01T00:00:00'; $s | ConvertTo-Json -Depth 9 | Set-Content "$data\updates.json" }
 function Close-It { Check 'it closes when asked' ((Run-It $exe '--quit') -eq 0); [void](Until 10 { -not (Mine) }) }
-function Settled { Until 150 { -not (Test-Path "$u\result.json") -and -not (Get-Process PlexServerExtensionUpdater -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Work\*" }) -and (Mine).Count -eq 1 } }
+function Settled { Until 150 { -not (Test-Path "$u\result.json") -and -not (Get-Process StormKeeperUpdater -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Work\*" }) -and (Mine).Count -eq 1 } }
 
 # ---- three versions: one to start from, a good one, and one that won't start
 $stock = "$Work\build"
@@ -36,11 +36,11 @@ foreach ($v in '90.0.1', '90.0.2', '90.0.3') {
     $built++
     dotnet publish "$stock\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none "-p:Version=$v" "-p:BuiltAt=$built" -o "$stock\dist" --nologo -v q
     if ($LASTEXITCODE) { throw 'The build failed' }
-    if ($v -eq '90.0.3') { Copy-Item "$env:SystemRoot\System32\where.exe" "$stock\dist\PlexServerExtension.exe" }     # (closes at once)
+    if ($v -eq '90.0.3') { Copy-Item "$env:SystemRoot\System32\where.exe" "$stock\dist\StormKeeper.exe" }     # (closes at once)
     New-Item -ItemType Directory "$Work\feed\$v" | Out-Null
-    & $iscc /Q "/DAppVersion=$v" "/DId={{$guid}" "/DIdKey={$guid}" "/DRunValue=$run" "/DOldRunValue=$run Old" '/DRunningMutex=PlexBackupTestRunning' "/O$Work\feed\$v" "$stock\setup.iss"
+    & $iscc /Q "/DAppVersion=$v" "/DId={{$guid}" "/DIdKey={$guid}" "/DRunValue=$run" "/DOldRunValue=$run Old" "/DOlderRunValue=$run Older" '/DRunningMutex=PlexBackupTestRunning' "/O$Work\feed\$v" "$stock\setup.iss"
     if ($LASTEXITCODE) { throw 'The installer failed' }
-    & "$root\tools\sign_release.ps1" -Setup "$Work\feed\$v\PlexServerExtensionSetup.exe" -Version $v -Built $built -Notes "- New in $v" -Key "$Work\key.pem" -Public $public -Out "$Work\feed\$v"
+    & "$root\tools\sign_release.ps1" -Setup "$Work\feed\$v\StormKeeperSetup.exe" -Version $v -Built $built -Notes "- New in $v" -Key "$Work\key.pem" -Public $public -Out "$Work\feed\$v"
 }
 
 # ---- the stand-in feed: whatever versions are named in on.txt
@@ -73,7 +73,7 @@ try {
     $settings = (Get-FileHash "$data\settings.json").Hash
 
     Write-Host 'Installing 90.0.1'
-    Check 'the first one installs' ((Run-It "$Work\feed\90.0.1\PlexServerExtensionSetup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=`"startup`" /DIR=`"$app`"") -eq 0)
+    Check 'the first one installs' ((Run-It "$Work\feed\90.0.1\StormKeeperSetup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=`"startup`" /DIR=`"$app`"") -eq 0)
     $start = (Get-ItemProperty $runKey).$run
     'someone else''s' | Set-Content "$app\other.txt"; New-Item -ItemType Directory "$app\ffmpeg" | Out-Null; 'pretend' | Set-Content "$app\ffmpeg\ffmpeg.exe"
 
@@ -92,13 +92,13 @@ try {
     Write-Host 'An update that isn''t the project''s, handed straight to the updater'
     Close-It
     '' | Set-Content "$Work\feed\on.txt"
-    function Updater($job) { Copy-Item $exe "$u\PlexServerExtensionUpdater.exe" -Force; $job | ConvertTo-Json | Set-Content "$u\job.json"; $n = Run-It "$u\PlexServerExtensionUpdater.exe" '--apply-update'; [void](Settled); $n }
-    Copy-Item "$Work\feed\90.0.3\PlexServerExtensionSetup.exe" "$u\PlexServerExtensionSetup-90.0.3.exe"
+    function Updater($job) { Copy-Item $exe "$u\StormKeeperUpdater.exe" -Force; $job | ConvertTo-Json | Set-Content "$u\job.json"; $n = Run-It "$u\StormKeeperUpdater.exe" '--apply-update'; [void](Settled); $n }
+    Copy-Item "$Work\feed\90.0.3\StormKeeperSetup.exe" "$u\StormKeeperSetup-90.0.3.exe"
     $list = [IO.File]::ReadAllBytes("$Work\feed\90.0.3\release.json"); $sig = Get-Content "$Work\feed\90.0.2\release.json.sig"
     $n = Updater @{ Version = '90.0.3'; From = '90.0.2'; App = $app; List = [Convert]::ToBase64String($list); Signature = $sig }
     Check 'a wrong signature is refused, and the app is opened again as it was' ($n -eq 1 -and (Version) -eq '90.0.2' -and (Mine).Count -eq 1) "$n $(Version)"
     Close-It
-    Add-Content "$u\PlexServerExtensionSetup-90.0.3.exe" 'x'
+    Add-Content "$u\StormKeeperSetup-90.0.3.exe" 'x'
     $n = Updater @{ Version = '90.0.3'; From = '90.0.2'; App = $app; List = [Convert]::ToBase64String($list); Signature = (Get-Content "$Work\feed\90.0.3\release.json.sig") }
     Check 'so is a setup that isn''t the one signed' ($n -eq 1 -and (Version) -eq '90.0.2' -and (Mine).Count -eq 1) "$n $(Version)"
     $n = Updater @{ Version = '90.0.3'; From = '90.0.2'; App = $app; List = ''; Signature = '' }

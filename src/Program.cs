@@ -25,14 +25,14 @@ static class Program
     static void Stuck(string text)
     {
         if (Env.NoIcon) return;
-        using var icon = new NotifyIcon { Icon = new Icon(typeof(Program).Assembly.GetManifestResourceStream("app.ico"), SystemInformation.SmallIconSize), Text = "Plex Server Extension", Visible = true };
-        icon.ShowBalloonTip(20_000, "Plex Server Extension", text.Length > 250 ? text[..249] + "…" : text, ToolTipIcon.Warning);
+        using var icon = new NotifyIcon { Icon = new Icon(typeof(Program).Assembly.GetManifestResourceStream("app.ico"), SystemInformation.SmallIconSize), Text = "StormKeeper", Visible = true };
+        icon.ShowBalloonTip(20_000, "StormKeeper", text.Length > 250 ? text[..249] + "…" : text, ToolTipIcon.Warning);
         for (var until = DateTime.Now.AddSeconds(20); DateTime.Now < until; Thread.Sleep(50)) Application.DoEvents();
     }
 
     static bool Running { get { if (!Mutex.TryOpenExisting(Id + "Running", out var m)) return false; m.Dispose(); return true; } }
 
-    /// <summary>--quit, which Setup uses: closes the Plex Server Extension that's running, unless it's busy. 0: it's closed (or
+    /// <summary>--quit, which Setup uses: closes the StormKeeper that's running, unless it's busy. 0: it's closed (or
     /// wasn't running). 2: it's busy, and goes on. 3: it didn't answer (one from before 1.3.0 can't).</summary>
     static int QuitRunning()
     {
@@ -80,7 +80,7 @@ class Tray : ApplicationContext
         Theme.Watch(form);
         _ = form.Handle;                        // (made now, so other threads can reach it while it's hidden)
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open Plex Server Extension", null, (_, _) => form.Open()).Font = new Font(menu.Font, FontStyle.Bold);
+        menu.Items.Add("Open StormKeeper", null, (_, _) => form.Open()).Font = new Font(menu.Font, FontStyle.Bold);
         menu.Items.Add(new ToolStripSeparator());
         var full = menu.Items.Add("Back Up Everything Now", null, (_, _) => runner.Start(Kind.Full, false));
         var db = menu.Items.Add("Back Up Databases Now", null, (_, _) => runner.Start(Kind.Database, false));
@@ -111,7 +111,7 @@ class Tray : ApplicationContext
             cancel.Enabled = !runner.Cancelling;
             cancel.Text = runner.Cancelling ? "Cancelling…" : "Cancel";
         };
-        icon = new NotifyIcon { Icon = new Icon(picture, SystemInformation.SmallIconSize), Text = "Plex Server Extension", ContextMenuStrip = menu, Visible = !Env.NoIcon };
+        icon = new NotifyIcon { Icon = new Icon(picture, SystemInformation.SmallIconSize), Text = "StormKeeper", ContextMenuStrip = menu, Visible = !Env.NoIcon };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) form.Open(); };
         icon.BalloonTipClicked += (_, _) => { form.Open(); if (aboutUpdate && !Asking) form.OpenUpdates(); };
         runner.Told += (title, text, good) => form.BeginInvoke(() => Balloon(title, text, good, false));
@@ -121,7 +121,7 @@ class Tray : ApplicationContext
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => { try { form.BeginInvoke(() => { if (!QuitIfIdle()) refused.Set(); }); } catch (InvalidOperationException) { } }, null, -1, false);
         clock.Tick += (_, _) => { runner.Tick(DateTime.Now); updates.Tick(DateTime.Now); TryUpdate(); Tip(); };
         clock.Start();
-        Log.Write("Plex Server Extension started");
+        Log.Write("StormKeeper started");
         runner.ClearUp();
         new KeepAlive(() => runner.Settings.KeepPlex).Watch();
         Tip();
@@ -143,7 +143,7 @@ class Tray : ApplicationContext
         Task.Run(() =>
         {
             updates.LookAndFetch(say: false);
-            form.BeginInvoke(() => Balloon("Plex Server Extension", updates.Found(), true, updates.State.Available != null));
+            form.BeginInvoke(() => Balloon("StormKeeper", updates.Found(), true, updates.State.Available != null));
         });
     }
 
@@ -170,7 +170,7 @@ class Tray : ApplicationContext
 
     void Tip()
     {
-        string t = "Plex Server Extension";
+        string t = "StormKeeper";
         if (runner.Busy != null) t += "\n" + runner.Busy + " running";
         else if (!runner.Settings.Ready) t += "\nNot set up yet";
         else
@@ -190,7 +190,7 @@ class Tray : ApplicationContext
     {
         if (Asking || !runner.Close()) return false;
         icon.Visible = false;
-        Log.Write("Plex Server Extension closed by its setup");
+        Log.Write("StormKeeper closed by its setup");
         ExitThread();
         return true;
     }
@@ -199,14 +199,14 @@ class Tray : ApplicationContext
     {
         if (runner.Busy != null)
         {
-            if (Msg.Show(form.Visible ? form : null, $"{runner.Busy} is still running. Stop it and quit?", "Plex Server Extension", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Msg.Show(form.Visible ? form : null, $"{runner.Busy} is still running. Stop it and quit?", "StormKeeper", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             runner.Cancel();
             form.Cursor = Cursors.WaitCursor;
             // (a stopped Plex is started again before it goes; anything left over is cleared at the next start)
             for (var until = DateTime.Now.AddMinutes(2); runner.Busy != null && DateTime.Now < until; Thread.Sleep(50)) Application.DoEvents();
         }
         icon.Visible = false;
-        Log.Write("Plex Server Extension closed");
+        Log.Write("StormKeeper closed");
         ExitThread();
     }
 }

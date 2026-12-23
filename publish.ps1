@@ -1,5 +1,5 @@
-# Builds dist\ (PlexServerExtension.exe and its matching folder; needs the .NET 10 Desktop Runtime) and, with Inno Setup 6,
-# dist\PlexServerExtensionSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
+# Builds dist\ (StormKeeper.exe and its matching folder; needs the .NET 10 Desktop Runtime) and, with Inno Setup 6,
+# dist\StormKeeperSetup.exe. Restoring playlists uses StormAmp's own matcher.py, textsearch.py and parsers.py as last
 # committed there, and the small Python its installer uses, so both come from a StormAmp checkout: -StormAmp <folder>, or
 # the folder named in stormamp-checkout.txt beside this script (not in git), or ..\StormAmp.
 # -Beta makes the release a pre-release: only copies set to Beta take it.

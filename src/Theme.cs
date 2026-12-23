@@ -14,7 +14,7 @@ static class Theme
 
     public static readonly Color Back = Color.FromArgb(32, 32, 32), Field = Color.FromArgb(45, 45, 45), Raised = Color.FromArgb(58, 58, 58),
         Hover = Color.FromArgb(70, 70, 70), Line = Color.FromArgb(95, 95, 95), Words = Color.FromArgb(240, 240, 240), Faint = Color.FromArgb(125, 125, 125),
-        Picked = Color.FromArgb(0, 84, 153), Accent = Color.FromArgb(76, 194, 255);
+        Picked = Color.FromArgb(92, 66, 12), Accent = Color.FromArgb(229, 160, 13);     // (StormAmp's orange)
     public static Color Good => Dark ? Color.FromArgb(108, 203, 127) : Color.FromArgb(20, 115, 50);
     public static Color Bad => Dark ? Color.FromArgb(255, 153, 120) : Color.FromArgb(175, 50, 20);
     public static Color Quiet => Dark ? Color.FromArgb(170, 170, 170) : SystemColors.GrayText;
@@ -358,7 +358,7 @@ class Bar : Control
     {
         var g = e.Graphics;
         using var track = new SolidBrush(Theme.Dark ? Theme.Raised : Color.FromArgb(225, 225, 225));
-        using var fill = new SolidBrush(Theme.Dark ? Theme.Accent : Color.FromArgb(0, 103, 192));
+        using var fill = new SolidBrush(Theme.Dark ? Theme.Accent : Color.FromArgb(199, 119, 0));
         g.FillRectangle(track, ClientRectangle);
         if (busy) g.FillRectangle(fill, Width * (at - 300) / 1000, 0, Width * 300 / 1000, Height);
         else g.FillRectangle(fill, 0, 0, (int)((long)Width * value / 1000), Height);

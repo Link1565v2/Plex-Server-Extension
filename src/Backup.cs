@@ -9,7 +9,7 @@ namespace PlexBackupApp;
 /// make room, unless cleaning up external backups is on in Settings.</summary>
 public class BackupInfo
 {
-    public string App { get; set; } = "Plex Server Extension";
+    public string App { get; set; } = "StormKeeper";
     public Kind Kind { get; set; }
     public DateTime Started { get; set; }
     public DateTime Finished { get; set; }

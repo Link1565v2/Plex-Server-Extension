@@ -82,7 +82,7 @@ public class FullException(string message) : BackupException(message);
 /// byte for byte, as the original's.</summary>
 public static class Stereo
 {
-    public const string Marker = "dialogue boost", TrackTitle = "Stereo (dialogue boost)", KeptFolder = "Plex Server Extension Originals";
+    public const string Marker = "dialogue boost", TrackTitle = "Stereo (dialogue boost)", KeptFolder = "StormKeeper Originals", OldKeptFolder = "Plex Server Extension Originals";     // (the old one: before 1.13.0)
     const string BookFile = "stereo.json", NowFile = "stereo-now", HashFile = "stereo-hash", Partial = ".stereo-partial", Old = ".stereo-old";
     static readonly string[] Same = { ".mkv", ".mp4", ".m4v" };
     static readonly string[] ToMkv = { ".avi", ".divx", ".wmv", ".asf", ".mpg", ".mpeg", ".ts", ".m2ts", ".mov", ".flv", ".webm" };
@@ -394,7 +394,7 @@ public static class Stereo
         return Path.GetPathRoot(Path.GetFullPath(file));
     }
 
-    static bool InKept(string file) => file.Contains(Path.DirectorySeparatorChar + KeptFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    static bool InKept(string file) => new[] { KeptFolder, OldKeptFolder }.Any(k => file.Contains(Path.DirectorySeparatorChar + k + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
 
     static string KeptPath(string file)
     {
@@ -404,7 +404,7 @@ public static class Stereo
             // (if a library is the whole drive, Plex would take the kept originals for more films)
             Directory.CreateDirectory(dir);
             string ignore = Path.Combine(dir, ".plexignore");
-            if (!File.Exists(ignore)) File.WriteAllText(ignore, "# Originals kept by Plex Server Extension: not for the library.\n*\n");
+            if (!File.Exists(ignore)) File.WriteAllText(ignore, "# Originals kept by StormKeeper: not for the library.\n*\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         string p = Path.Combine(dir, $"{DateTime.Now:yyMMdd_HHmmss}_{Path.GetFileName(file)}");
