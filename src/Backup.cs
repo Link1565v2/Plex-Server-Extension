@@ -25,7 +25,9 @@ public class BackupInfo
 public record BackupItem(string Path, Kind Kind, DateTime When, BackupInfo Info)
 {
     public bool Ours => Info != null;
-    public string Status => Info == null ? "Made by external method" : Info.Warnings.Count == 0 ? "Good" : "Finished with warnings";
+    /// <summary>Made by this app on this computer: another computer's, in a folder they share, are never counted or cleaned up.</summary>
+    public bool Here => Ours && string.Equals(Info.Computer ?? Environment.MachineName, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+    public string Status => Info == null ? "Made by external method" : (Info.Warnings.Count == 0 ? "Good" : "Finished with warnings") + (Here ? "" : $" (made on {Info.Computer})");
 }
 
 public record Outcome(string Folder, BackupInfo Info);
@@ -33,7 +35,23 @@ public record Outcome(string Folder, BackupInfo Info);
 /// <summary>The backups in the folder. Names are the same as external ones: yy-mm-dd_HHmmss_PlexFullBackup and so on.</summary>
 public static class Backups
 {
-    public const string InfoFile = "backup-info.json", RegFile = "PlexRegistryBackup.reg", Partial = ".partial", Deleting = ".deleting";
+    public const string InfoFile = "backup-info.json", RegFile = "PlexRegistryBackup.reg", Partial = ".partial", Deleting = ".deleting", MakerFile = "being-made-by.txt";
+
+    /// <summary>Says which computer is making an unfinished backup, so another one sharing the folder leaves it alone.</summary>
+    public static void Mark(string partial) => File.WriteAllText(Path.Combine(partial, MakerFile), Environment.MachineName);
+    public static void Unmark(string partial) => File.Delete(Path.Combine(partial, MakerFile));
+
+    /// <summary>An unfinished or half-deleted one that another computer is in the middle of.</summary>
+    static bool Elsewhere(string leftover)
+    {
+        try
+        {
+            string maker = Path.Combine(leftover, MakerFile), info = Path.Combine(leftover, InfoFile);
+            string by = File.Exists(maker) ? File.ReadAllText(maker).Trim() : File.Exists(info) ? Store.Read<BackupInfo>(info)?.Computer : null;
+            return !string.IsNullOrEmpty(by) && !string.Equals(by, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
+    }
     static readonly Regex Name = new(@"^(\d{2}|\d{4})-(\d{2})-(\d{2})_(\d{6})_Plex(Full|DB|Playlist)Backup$", RegexOptions.IgnoreCase);
     static readonly Regex Leftover = new(@"^(\d{2}|\d{4})-\d{2}-\d{2}_\d{6}_Plex(Full|DB|Playlist)Backup\.(partial|deleting)$", RegexOptions.IgnoreCase);
 
@@ -66,14 +84,14 @@ public static class Backups
 
     /// <summary>What goes to keep the newest `keep` good backups of a kind. One with warnings, or an external one with no
     /// library in it, is never counted as good, so it never pushes a good one out. External ones are only counted,
-    /// and only go, when `access` is on.</summary>
+    /// and only go, when `access` is on. One this app made on another computer is never counted and never goes.</summary>
     public static List<BackupItem> Extra(string folder, Kind kind, int keep, bool access) => Extra(new[] { folder }, kind, keep, access);
 
     public static List<BackupItem> Extra(string[] folders, Kind kind, int keep, bool access)
     {
         var extra = new List<BackupItem>();
         int good = 0;
-        foreach (var b in folders.SelectMany(List).Where(b => b.Kind == kind && (b.Ours || access)).OrderByDescending(b => b.When))
+        foreach (var b in folders.SelectMany(List).Where(b => b.Kind == kind && (b.Ours ? b.Here : access)).OrderByDescending(b => b.When))
         {
             if (good >= keep) extra.Add(b);
             else if (b.Ours ? b.Info.Warnings.Count == 0 : kind != Kind.Playlists && RestoreJob.Source(b, kind == Kind.Full) != null) good++;
@@ -129,6 +147,7 @@ public static class Backups
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
         foreach (var d in Directory.GetDirectories(folder).Where(d => Leftover.IsMatch(Path.GetFileName(d))))
         {
+            if (Elsewhere(d)) continue;
             try { Delete(d, p, "Clearing an unfinished backup…"); Log.Write("Cleared an unfinished backup: " + Path.GetFileName(d)); }
             catch (Exception e) { Log.Write($"An unfinished backup couldn't be cleared: {Path.GetFileName(d)}: {e.Message}"); }
         }
@@ -160,6 +179,12 @@ public static class Files
     }
 
     static bool DiskFull(Exception e) => (e.HResult & 0xFFFF) is 112 or 39;
+
+    static bool Reachable(string folder) { try { return Directory.Exists(folder); } catch (Exception) { return false; } }
+
+    /// <summary>Plex tidies a few files away while it's copied (cache, logs). More than that, and its folder has probably
+    /// gone part way through: a drive dropped, or a junction's other end.</summary>
+    public static bool TooManyGone(int gone, int of) => gone > Math.Max(20, of / 100);
 
     /// <summary>One file. A file in use is read too (Plex's logs, say). True: copied; false: it went away meanwhile.</summary>
     static bool CopyOne(string from, string to, Progress p, CancellationToken ct, out long length)
@@ -226,6 +251,8 @@ public static class Files
                 catch (Exception x) when (x is IOException or UnauthorizedAccessException)
                 {
                     if (DiskFull(x)) throw new BackupException("The drive filled up part way through.");
+                    // (a drive or share that's dropped: not tried again for every file still to go)
+                    if (!Reachable(to)) throw new BackupException($"{to} can't be reached any more (has its drive or share gone?), so the copy stopped.");
                     failed.Add($"{e.Rel}: {x.Message}");
                 }
             });
@@ -292,6 +319,7 @@ public static class BackupJob
         try
         {
             Directory.CreateDirectory(to);
+            Backups.Mark(partial);
             try { Plex.ExportRegistry(Path.Combine(partial, Backups.RegFile)); }
             catch (BackupException e) { info.Warnings.Add(e.Message); }
 
@@ -316,6 +344,8 @@ public static class BackupJob
                 if (full) p.Stage = "Copying Plex's data folder…";
                 var (_, _, gone, failed) = Files.Copy(from, to, plain, p, ct);
                 if (gone > 0) Log.Write($"{gone} file{(gone == 1 ? "" : "s")} went away while being copied, so not in the backup (Plex tidies its own cache and logs)");
+                if (Files.TooManyGone(gone, plain.Count) || gone > 0 && !Plex.Found)
+                    info.Warnings.Add($"{gone:N0} of {plain.Count:N0} files went away while being copied, more than Plex tidies by itself, so this backup isn't whole. Is all of Plex's data folder still there ({from})?");
                 if (failed.Count > 0)
                 {
                     foreach (var f in failed.Take(50)) Log.Write("Not copied: " + f);
@@ -346,6 +376,7 @@ public static class BackupJob
             (info.Files, info.Bytes) = Files.Measure(to);
             info.Finished = DateTime.Now;
             Store.SaveTo(Path.Combine(partial, Backups.InfoFile), info);
+            Backups.Unmark(partial);
             Directory.Move(partial, final);
         }
         catch

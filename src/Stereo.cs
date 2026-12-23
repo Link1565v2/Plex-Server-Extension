@@ -45,9 +45,17 @@ public class StereoRecord
     public DateTime? KeepUntil { get; set; }
 }
 
+public class StereoLoose
+{
+    public string Kept { get; set; }
+    public DateTime Until { get; set; }
+}
+
 public class StereoBook
 {
     public Dictionary<string, StereoRecord> Files { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Kept originals whose film has since been replaced by something else: they still go when their time's up.</summary>
+    public List<StereoLoose> Loose { get; set; } = new();
     public DateTime? Checked { get; set; }
     public int Left { get; set; }
 }
@@ -122,13 +130,39 @@ public static class Stereo
         var output = new System.Text.StringBuilder();
         var last = new Queue<string>();
         using var stop = ct.Register(() => { try { p.Kill(true); } catch (Exception) { } });
-        var err = Task.Run(() => { while (p.StandardError.ReadLine() is string s) if (s.Trim() != "") { last.Enqueue(s.Trim()); if (last.Count > 6) last.Dequeue(); } });
-        while (p.StandardOutput.ReadLine() is string s) if (line != null) line(s); else output.AppendLine(s);
+        // Stuck (a share that's stopped answering, say): it says nothing and reads and writes nothing for this long. Ended,
+        // or the job would never finish and no backup could start.
+        long seen = Environment.TickCount64;
+        ulong moved = 0;
+        bool stuck = false;
+        int every = (int)Math.Clamp(Stall.TotalMilliseconds / 3, 200, 30_000);
+        using var watch = new System.Threading.Timer(_ =>
+        {
+            try
+            {
+                ulong now = GetProcessIoCounters(p.Handle, out var io) ? io.Read + io.Write : moved;
+                if (now != moved) { moved = now; Interlocked.Exchange(ref seen, Environment.TickCount64); }
+                else if (Environment.TickCount64 - Interlocked.Read(ref seen) > Stall.TotalMilliseconds) { stuck = true; p.Kill(true); }
+            }
+            catch (Exception) { }       // (it has ended)
+        }, null, every, every);
+        var err = Task.Run(() => { while (p.StandardError.ReadLine() is string s) { Interlocked.Exchange(ref seen, Environment.TickCount64); if (s.Trim() != "") { last.Enqueue(s.Trim()); if (last.Count > 6) last.Dequeue(); } } });
+        while (p.StandardOutput.ReadLine() is string s) { Interlocked.Exchange(ref seen, Environment.TickCount64); if (line != null) line(s); else output.AppendLine(s); }
         p.WaitForExit();
         err.Wait();
+        watch.Dispose();
         ct.ThrowIfCancellationRequested();
+        if (stuck) throw new BackupException($"{Path.GetFileNameWithoutExtension(exe)} stopped getting anywhere for {Stall.TotalMinutes:0} minutes, so it was ended.");
         return (p.ExitCode, output.ToString(), string.Join(" / ", last));
     }
+
+    /// <summary>How long ffmpeg may say and do nothing before it's taken to be stuck.</summary>
+    public static TimeSpan Stall = TimeSpan.FromMinutes(10);
+    /// <summary>How long a run waits for a Plex that isn't answering (it may be restarting or updating itself), and how often it asks.</summary>
+    public static TimeSpan PlexWait = TimeSpan.FromMinutes(10), PlexAsk = TimeSpan.FromSeconds(15);
+
+    [StructLayout(LayoutKind.Sequential)] struct IoCounters { public ulong ReadOps, WriteOps, OtherOps, Read, Write, Other; }
+    [DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr process, out IoCounters io);
 
     // ------------------------------------------------------------ what's in a file
     public class Track
@@ -356,7 +390,12 @@ public static class Stereo
             Book.Files.TryGetValue(file, out var r);
             bool same = r != null && r.Size == size && r.Ticks == ticks;
             // (the file's been replaced by something else since its original was kept: that's left where it is, and said)
-            if (r?.Kept != null && !same && r.Kept != kept && File.Exists(r.Kept)) Log.Write($"Stereo: {title} has changed since its original was kept, so that's left in {r.Kept}");
+            if (r?.Kept != null && !same && r.Kept != kept && File.Exists(r.Kept))
+            {
+                var goes = r.KeepUntil ?? DateTime.Now.AddDays(7);
+                (Book.Loose ??= new()).Add(new StereoLoose { Kept = r.Kept, Until = goes });
+                Log.Write($"Stereo: {title} has changed since its original was kept, so that stays in {r.Kept} until {goes:d MMM}");
+            }
             Book.Files[file] = new StereoRecord
             {
                 Title = title, Result = result, Why = why, At = DateTime.Now, Size = size, Ticks = ticks, Tries = result == "failed" ? (same ? r.Tries : 0) + 1 : 0,
@@ -423,10 +462,14 @@ public static class Stereo
             if (Compare(a, b, was, File.ReadAllText(hashes), plan, Ext(target) == ".mkv") is string wrong) throw new BackupException("The new file wasn't used: " + wrong + ".");
             ct.ThrowIfCancellationRequested();
             // (a scan that looked in the instant between the two names could think the film had gone)
-            for (int i = 0; plex != null && plex.Scanning(ct); i++)
+            for (int i = 0; plex != null; i++)
             {
-                tell(1, "waiting for Plex to finish scanning");
-                if (i == 400) throw new LaterException("Plex has been scanning all the while.");
+                // (a Plex that isn't answering may be starting again, and scans as it does: waited for, like a scan)
+                string wait = "waiting for Plex to answer";
+                try { if (!plex.Scanning(ct)) break; wait = "waiting for Plex to finish scanning"; }
+                catch (NoPlexException) { }
+                tell(1, wait);
+                if (i == 400) throw new LaterException("Plex has been scanning, or not answering, all the while.");
                 if (ct.WaitHandle.WaitOne(3000)) ct.ThrowIfCancellationRequested();
             }
             if (Stamp(file) != before) throw new LaterException("It changed while it was being worked on.");
@@ -510,19 +553,66 @@ public static class Stereo
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Log.Write("Stereo: couldn't tidy up after the last time: " + e.Message); }
     }
 
-    /// <summary>Kept originals whose time is up, where the new file is still there.</summary>
+    /// <summary>How much longer an original is kept when its film is no longer where it was (renamed, replaced by a
+    /// better copy, or deleted). After that it goes too, or it would stay for ever.</summary>
+    public const int LastDays = 30;
+
+    static bool There(string folder) { try { return Directory.Exists(folder); } catch (Exception) { return false; } }
+
+    /// <summary>Kept originals whose time is up: where the new file is still there, at once; where it's gone, LastDays
+    /// later. Never while the drive either is on isn't attached.</summary>
     public static int DeleteOld(DateTime now)
     {
         int n = 0;
+        bool changed = false;
         foreach (var (file, r) in Records().Where(x => x.r.Kept != null && x.r.KeepUntil < now))
             try
             {
-                if (!File.Exists(file)) continue;
+                if (!File.Exists(file))
+                {
+                    if (r.KeepUntil.Value.AddDays(LastDays) > now || !There(Path.GetPathRoot(file)) || !There(Path.GetDirectoryName(r.Kept))) continue;
+                    if (File.Exists(r.Kept)) Log.Write($"Stereo: {r.Title} is no longer at {file}, and it's {LastDays} days past its original's time, so the original goes: {r.Kept}");
+                }
                 if (File.Exists(r.Kept)) { File.Delete(r.Kept); n++; }
                 lock (gate) { r.Kept = null; r.KeepUntil = null; }
+                changed = true;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"Stereo: couldn't delete {r.Kept}: {e.Message}"); }
-        if (n > 0) { Save(); Log.Write($"Stereo: {n} kept original{(n == 1 ? "" : "s")} deleted, as {(n == 1 ? "its" : "their")} time was up"); }
+        List<StereoLoose> loose;
+        lock (gate) loose = (Book.Loose ??= new()).Where(l => l.Until < now).ToList();
+        foreach (var l in loose)
+            try
+            {
+                if (!There(Path.GetDirectoryName(l.Kept))) continue;       // (its drive isn't attached)
+                if (File.Exists(l.Kept)) { File.Delete(l.Kept); n++; }
+                lock (gate) Book.Loose.Remove(l);
+                changed = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"Stereo: couldn't delete {l.Kept}: {e.Message}"); }
+        if (changed) Save();
+        if (n > 0) Log.Write($"Stereo: {n} kept original{(n == 1 ? "" : "s")} deleted, as {(n == 1 ? "its" : "their")} time was up");
+        return n;
+    }
+
+    /// <summary>The originals being kept now: how many, and how much room they take.</summary>
+    public static (int count, long bytes) KeptNow()
+    {
+        List<string> all;
+        lock (gate) all = Book.Files.Values.Where(r => r.Kept != null).Select(r => r.Kept).Concat((Book.Loose ??= new()).Select(l => l.Kept)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        int count = 0;
+        long bytes = 0;
+        foreach (var f in all)
+            try { var i = new FileInfo(f); if (i.Exists) { count++; bytes += i.Length; } }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return (count, bytes);
+    }
+
+    /// <summary>Those left as they were get their two tries again. How many.</summary>
+    public static int RetryFailed()
+    {
+        int n = 0;
+        lock (gate) foreach (var r in Book.Files.Values.Where(r => r.Result == "failed" && r.Tries > 0)) { r.Tries = 0; n++; }
+        if (n > 0) { Save(); Log.Write($"Stereo: {n} that {(n == 1 ? "was left as it was" : "were left as they were")} will be tried again"); }
         return n;
     }
 
@@ -663,7 +753,16 @@ public static class Stereo
                 {
                     if (!File.Exists(i.File)) continue;
                     if (DateTime.UtcNow - File.GetLastWriteTimeUtc(i.File) < TimeSpan.FromMinutes(30)) continue;      // (still arriving, perhaps)
-                    if (plex.Playing(ct).Contains(i.File)) { Log.Write($"Stereo: {i.Title} is being watched, so it's left for now"); continue; }
+                    HashSet<string> watched;
+                    for (var until = DateTime.Now + PlexWait; ; )
+                        try { watched = plex.Playing(ct); break; }
+                        catch (NoPlexException) when (DateTime.Now < until)
+                        {
+                            lock (one) now[n] = (i.Title, 0, "waiting for Plex to answer");
+                            Show();
+                            if (ct.WaitHandle.WaitOne(PlexAsk)) ct.ThrowIfCancellationRequested();
+                        }
+                    if (watched.Contains(i.File)) { Log.Write($"Stereo: {i.Title} is being watched, so it's left for now"); continue; }
                     bool did = Do(i.File, i.Title, s, tools, s.KeepDays, (share, doing) => { lock (one) now[n] = (i.Title, share, doing); Show(); }, ct, plex);
                     lock (one) { if (did) done++; inARow = 0; }
                     lock (gate) Book.Left = Math.Max(0, Book.Left - 1);
@@ -671,6 +770,8 @@ public static class Stereo
                 }
                 catch (OperationCanceledException) { return; }
                 catch (FullException e) { lock (one) { note ??= e.Message; stop = true; } }
+                // (no fault of the film's: it isn't counted against it, and is done another night)
+                catch (NoPlexException e) { lock (one) { note ??= "It stopped there, and goes on next time. " + e.Message; stop = true; } }
                 catch (LaterException e) { Log.Write($"Stereo: {i.Title} is left for now. {e.Message}"); }
                 catch (Exception e)
                 {

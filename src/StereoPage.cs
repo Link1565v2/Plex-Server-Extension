@@ -203,8 +203,16 @@ partial class MainForm
         });
         l.SelectedIndexChanged += (_, _) => back.Enabled = l.SelectedItems.Count == 1 && (((string, StereoRecord))l.SelectedItems[0].Tag).Item2.Kept != null;
         var close = Btn("Close", () => d.Close());
+        var again = Btn("Try Failed Ones Again", () =>
+        {
+            int n = Stereo.RetryFailed();
+            Msg.Show(d, n == 0 ? "There are none that were left as they were after two tries." : $"{n:N0} will be tried again the next time stereo sound runs.", "What's Been Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
+        var (keptCount, keptBytes) = Stereo.KeptNow();
+        var keptNote = Lbl(keptCount == 0 ? "No originals are being kept." : $"{keptCount:N0} original{(keptCount == 1 ? "" : "s")} kept, {PlexBackupApp.Text.Size(keptBytes)} in all.");
+        keptNote.Tag = "quiet"; keptNote.Margin = new Padding(8, 11, 0, 4);
         var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
-        row.Controls.AddRange(new Control[] { back, close });
+        row.Controls.AddRange(new Control[] { back, again, close, keptNote });
         d.Controls.Add(l);
         d.Controls.Add(row);
         d.CancelButton = close;

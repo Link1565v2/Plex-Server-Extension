@@ -480,7 +480,7 @@ partial class MainForm : Form
         SayChosen();
         foreach (var c in new Control[] { listRow, chosenRow.Controls[0], asCsv, asM3u }) c.Enabled = !storm;
         stopPlex.Checked = s.StopPlex; dated.Checked = s.IncludeDated; cache.Checked = s.IncludeCache; logs.Checked = s.IncludeLogs; notify.Checked = s.NotifySuccess;
-        cleanAccess.Checked = !s.Ready || s.CleanAccess;
+        cleanAccess.Checked = s.CleanAccess;        // (off until it's ticked: these aren't this app's to delete)
         bool keeps = KeepAlive.StormAmpKeepsIt;
         keepPlex.Checked = s.KeepPlex; keepPlex.Enabled = !keeps;
         keepPlexNote.Text = keeps ? "StormAmp is doing this already, signed in or not. If it ever stops, this one can be turned on."

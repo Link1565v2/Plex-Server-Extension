@@ -212,6 +212,10 @@ public class Progress
 
 /// <summary>Something went wrong in a way worth saying in plain words.</summary>
 public class BackupException(string message) : Exception(message);
+/// <summary>There was nothing to do: said, but it isn't a failure and isn't tried again.</summary>
+public class NothingException(string message) : BackupException(message);
+/// <summary>Plex Media Server didn't answer, or refused: no fault of whatever was being worked on.</summary>
+public class NoPlexException(string message) : BackupException(message);
 
 public static class Text
 {

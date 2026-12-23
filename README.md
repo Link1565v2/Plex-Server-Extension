@@ -40,7 +40,11 @@ Off until it's turned on.
   sound track has to be the same, byte for byte, with all the subtitles, fonts, chapters and HDR details, the right length
   and in step. If anything differs, the original stays.
 - **Originals** are kept for 7 days in `Plex Server Extension Originals` on the same drive, then deleted. **What's Been
-  Done** can put one back until then.
+  Done** can put one back until then, and says how many are kept and how much room they take. If the film has been
+  renamed, replaced or deleted in the meantime, its original stays 30 days longer, then goes too.
+- **When something's in the way.** If Plex stops answering (it may be updating itself), the run waits ten minutes, then
+  stops until next time; nothing is counted against the film. An ffmpeg that gets nowhere for ten minutes is ended. A
+  file that fails twice is left alone: **Try Failed Ones Again**, in What's Been Done, gives those another go.
 - **MKV, MP4 and M4V** keep their name and type, so Plex sees the same film. AVI, WMV and other old types would have to
   become MKVs, which Plex may take for a different file and so lose changes made by hand. They're left alone unless
   that's ticked.
@@ -55,12 +59,18 @@ Off until it's turned on.
 - **Plex keeps running.** Its databases are copied with SQLite's own backup functions, so each copy is from a single
   moment even while Plex writes. Each copy is then checked with Plex's own SQLite. Stop Plex While Copying is there in
   Settings if you want it; it pauses StormAmp's Keep Plex Running, which would otherwise start Plex again mid-copy.
+  Plex is found in Program Files, where its own setup says it is, or where it's running from. If it runs where this app
+  can't stop it (as a service, or as another Windows user), stopping it says so rather than carrying on.
 - **Backups made another way** with the same names and layout (`yy-mm-dd_HHmmss_PlexFullBackup`, `..._PlexDBBackup`) show
   on the Backups tab too, and can be restored, when they're in the same folder.
 - **Old backups are cleaned up by themselves**, only after a good new one of the same kind: the newest good ones are kept,
-  as many as Settings says. One with warnings doesn't count as good. With Clean Up Old Backups Made by External Method Too on, those
-  count and go like its own; saving that names the ones that will go and asks first. Clean Up Now, on the Backups tab,
+  as many as Settings says. One with warnings doesn't count as good. With Clean Up Old Backups Made by External Method Too on
+  (it's off until you tick it), those count and go like its own; saving that names the ones that will go and asks first, and
+  ones that arrive later go as the count moves on, without asking again. Clean Up Now, on the Backups tab,
   does it at once, after showing the list. Nothing else in the folder is ever touched.
+- **Two computers, one folder.** Each only counts, cleans up and clears its own backups; the other's are listed, marked
+  with its name, and can be restored. A backup that loses a lot of files part way (a drive dropping, say) finishes with a
+  warning, so it never pushes a whole one out. If there are no playlists, the playlist backup just says so.
 - **Playlist backups** can have a folder of their own, be CSV files, M3U8 files or both, and be of all your playlists or only
   the ones you choose, with or without any made later. Ones made before they had their own folder stay where they are, are
   still listed, and count towards the number kept. A playlist that's deleted and made again counts as a new one.

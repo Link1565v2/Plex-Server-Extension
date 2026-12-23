@@ -105,12 +105,12 @@ public class PlexApi : IDisposable
         }
         HttpResponseMessage res;
         try { res = http.Send(req, ct); }
-        catch (HttpRequestException) { throw new BackupException("Plex Media Server isn't answering. Is it running?"); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BackupException("Plex Media Server took too long to answer."); }
+        catch (HttpRequestException) { throw new NoPlexException("Plex Media Server isn't answering. Is it running?"); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new NoPlexException("Plex Media Server took too long to answer."); }
         using (res)
         {
-            if ((int)res.StatusCode == 401) throw new BackupException("Plex refused the sign-in saved on this PC. Sign in to Plex Media Server again.");
-            if (!res.IsSuccessStatusCode) throw new BackupException($"Plex answered with error {(int)res.StatusCode}.");
+            if ((int)res.StatusCode == 401) throw new NoPlexException("Plex refused the sign-in saved on this PC. Sign in to Plex Media Server again.");
+            if (!res.IsSuccessStatusCode) throw new NoPlexException($"Plex answered with error {(int)res.StatusCode}.");
             using var r = new StreamReader(res.Content.ReadAsStream(ct));
             string body = r.ReadToEnd();
             if (!body.TrimStart().StartsWith('{')) return default;
@@ -209,7 +209,10 @@ public static class PlaylistJob
             var all = plex.All("/playlists", ct);
             var lists = all.Where(l => s.Wants(Get(l, "ratingKey"))).ToList();
             if (lists.Count == 0 && all.Count > 0) throw new BackupException("None of the playlists chosen in Settings is in Plex any more.");
+            // (not a failure, and not worth a notice every day)
+            if (all.Count == 0) throw new NothingException("Plex has no playlists to back up.");
             Directory.CreateDirectory(partial);
+            Backups.Mark(partial);
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int good = 0;
             foreach (var l in lists)
@@ -244,7 +247,8 @@ public static class PlaylistJob
                     info.Warnings.Add($"“{title}” couldn't be saved: {e.Message}");
                 }
             }
-            if (good == 0) throw new BackupException(info.Warnings.FirstOrDefault() ?? "Plex has no playlists to back up.");
+            if (good == 0) throw info.Warnings.Count > 0 ? new BackupException(info.Warnings[0]) : new NothingException("The playlists in Plex are all empty, so there's nothing to back up.");
+            Backups.Unmark(partial);
             (info.Files, info.Bytes) = Files.Measure(partial);
             info.Finished = DateTime.Now;
             Store.SaveTo(Path.Combine(partial, Backups.InfoFile), info);

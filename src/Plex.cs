@@ -31,14 +31,62 @@ public static class Plex
         get
         {
             if (Env.PlexExe != null) return Env.PlexExe;
+            if (found != null && File.Exists(found)) return found;
             foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
             {
-                string p = Path.Combine(Environment.GetFolderPath(f), @"Plex\Plex Media Server\Plex Media Server.exe");
-                if (File.Exists(p)) return p;
+                string p = Path.Combine(Environment.GetFolderPath(f), @"Plex\Plex Media Server", ExeName);
+                if (File.Exists(p)) return found = p;
             }
-            return null;
+            // Installed somewhere else: where its setup says, else where one that's running now is.
+            return found = Installed() ?? RunningElsewhere();
         }
     }
+
+    const string ExeName = "Plex Media Server.exe";
+    static string found;
+
+    /// <summary>The folder Plex's own setup wrote down (it lets the person choose one).</summary>
+    static string Installed()
+    {
+        try
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var k = root.OpenSubKey(@"SOFTWARE\Plex, Inc.\Plex Media Server");
+                if (k?.GetValue("InstallFolder") is string dir && dir.Trim() != "" && Path.Combine(dir.Trim(), ExeName) is string p && File.Exists(p)) return p;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { }
+        return null;
+    }
+
+    /// <summary>A running "Plex Media Server.exe" with Plex's own SQLite beside it (so not just anything of that name).</summary>
+    static string RunningElsewhere()
+    {
+        string at = null;
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)))
+            using (p)
+                if (at == null && PathOf(p.Id) is string path && File.Exists(Path.Combine(Path.GetDirectoryName(path), "Plex SQLite.exe"))) at = path;
+        return at;
+    }
+
+    /// <summary>Something called Plex Media Server is running whose place Windows won't tell this app (it runs as a
+    /// service, or as someone else), so it can't be stopped from here. Looked at for a few seconds: one that's just been
+    /// ended can look like that for a moment.</summary>
+    static bool RunsOutOfReach()
+    {
+        for (int i = 0; ; i++)
+        {
+            bool any = false;
+            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName))) using (p) any |= PathOf(p.Id) == null;
+            if (!any) return false;
+            if (i == 10) return true;
+            Thread.Sleep(500);
+        }
+    }
+
+    const string OutOfReach = "Plex Media Server is running, but not where this app can stop it (as a service, or as another Windows user?).";
 
     public static string Token => Registry.CurrentUser.OpenSubKey(Env.PlexKey)?.GetValue("PlexOnlineToken") as string;
 
@@ -94,7 +142,8 @@ public static class Plex
     public static void Stop()
     {
         string exe = Exe;
-        if (exe == null) return;
+        // (never said to be stopped when it can't be told that it is)
+        if (exe == null) { if (RunsOutOfReach()) throw new BackupException(OutOfReach); return; }
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
             if (string.Equals(PathOf(p.Id), exe, StringComparison.OrdinalIgnoreCase)) Tool("taskkill.exe", "/PID", p.Id.ToString());
         var until = DateTime.Now.AddSeconds(20);
@@ -102,11 +151,12 @@ public static class Plex
         for (int i = 0; i < 10; i++)
         {
             var left = Running();
-            if (left.Count == 0) return;
+            if (left.Count == 0) break;
             foreach (var p in left) { try { p.Kill(); p.WaitForExit(3000); } catch { } }
             Thread.Sleep(500);
         }
         if (Running().Count > 0) throw new BackupException("Plex Media Server couldn't be stopped.");
+        if (RunsOutOfReach()) throw new BackupException(OutOfReach);
     }
 
     public static void Start()

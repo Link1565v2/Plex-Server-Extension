@@ -72,6 +72,13 @@ public class Runner
             if (good) j.LastGood = began;
         }
         catch (OperationCanceledException) { text = "Cancelled"; Log.Write(Text.Name(k) + " cancelled"); }
+        catch (NothingException e)
+        {
+            good = true;
+            text = e.Message;
+            if (!scheduled) title = Text.Name(k);       // (asked for by hand: said once; by itself every day: only written down)
+            Log.Write($"{Text.Name(k)}: {text}");
+        }
         catch (Exception e)
         {
             failed = true;

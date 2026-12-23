@@ -37,6 +37,7 @@ static partial class Tests
     static int Main(string[] args)
     {
         if (Process.GetCurrentProcess().ProcessName == "Plex Media Server") return FakePlex();
+        if (Process.GetCurrentProcess().ProcessName == "ffprobe") { Thread.Sleep(Timeout.Infinite); return 0; }      // (a stand-in that's stuck)
         string root = Path.GetFullPath(args[0]);
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any()) { Console.WriteLine("Give an empty folder"); return 2; }
         const string key = @"Software\PlexBackupTest";
@@ -49,7 +50,7 @@ static partial class Tests
         Env.StormAmpFolder = "none";
         using (var k = Registry.CurrentUser.CreateSubKey(Env.PlexKey)) { k.SetValue("FriendlyName", "Stand-in"); k.SetValue("PlexOnlineToken", "not-a-real-token"); }
         using (var k = Registry.CurrentUser.CreateSubKey(Env.StormAmpKey)) k.SetValue("KeepPlexRunning", 1, RegistryValueKind.DWord);
-        try { if (args.Length > 1 && args[1] == "playlists") RestoringPlaylists(root); else if (args.Length > 1 && args[1] == "stereo") StereoTests(root, args.Length > 2 ? args[2] : null); else if (args.Length > 1 && args[1] == "keep") { MakePlex(root); KeepingPlex(); Plex.Stop(); } else All(root); }
+        try { if (args.Length > 1 && args[1] == "playlists") RestoringPlaylists(root); else if (args.Length > 1 && args[1] == "stereo") StereoTests(root, args.Length > 2 ? args[2] : null); else if (args.Length > 1 && args[1] == "keep") { MakePlex(root); KeepingPlex(); Plex.Stop(); } else if (args.Length > 1 && args[1] == "fixes") Fixes(root); else { All(root); Fixes(Path.Combine(root, "fixes")); } }
         catch (Exception e) { Console.WriteLine(e); bad++; }
         finally
         {
