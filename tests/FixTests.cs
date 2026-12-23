@@ -214,6 +214,10 @@ static partial class Tests
         late.SaveSettings(new Settings { Folder = Path.Combine(root, "whole"), Full = new(), Database = new() { Repeat = Repeat.Daily, Minutes = 300 } });
         late.State.Database.Since = DateTime.Now.AddYears(2);
         Check("done up to a date far ahead (the clock was wrong): still due within the day", late.Next(Kind.Database) is DateTime due && due > DateTime.Now && due < DateTime.Now.AddDays(1.01), late.Next(Kind.Database).ToString());
+        late.Began = DateTime.Now.AddDays(-2);
+        Check("and it comes due, rather than always being still to come", late.Next(Kind.Database) is DateTime missed && missed <= DateTime.Now, late.Next(Kind.Database).ToString());
+        late.Began = DateTime.Now.AddYears(2);
+        Check("the same when the app started while the clock was ahead", late.Next(Kind.Database) is DateTime today && today < DateTime.Now.AddDays(1.01), late.Next(Kind.Database).ToString());
 
         // ---- cut short while a backup had Plex stopped
         if (!Plex.Found) MakePlex(root);

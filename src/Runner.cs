@@ -41,8 +41,9 @@ public class Runner
         if (!Settings.Ready || Handled(k)) return null;
         var j = State.For(k);
         var since = j.Since == default ? Began : j.Since;
-        // (written down while the PC's clock was far ahead: or nothing would be due until then)
-        if (since > DateTime.Now.AddDays(1)) since = DateTime.Now;
+        // (written down while the PC's clock was far ahead: or nothing would be due until then. Counted from a time that
+        // stays put, not from now: from now, the next one would always be still to come)
+        if (since > DateTime.Now.AddDays(1)) since = Began > DateTime.Now.AddDays(1) ? DateTime.Today : Began;
         var next = Settings.For(k).Next(since);
         return next != null && j.RetryAt is DateTime r && r < next ? r : next;
     }
