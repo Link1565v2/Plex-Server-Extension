@@ -52,7 +52,7 @@ public static class RestoreJob
             ct.ThrowIfCancellationRequested();
 
             // From here on it isn't cancelled: it's quick, and half done is the worst of both.
-            bool wasRunning = Plex.IsRunning;
+            bool wasRunning = Plex.IsRunning, lost = false;
             p.Start("Stopping Plex and swapping the folders…");
             try
             {
@@ -60,7 +60,18 @@ public static class RestoreJob
                 Plex.Stop();
                 if (Directory.Exists(target)) Move(target, old); else old = null;
                 try { Move(staging, target); }
-                catch { if (old != null) Move(old, target); throw; }
+                catch (Exception e)
+                {
+                    if (old == null) throw;
+                    try { Move(old, target); }
+                    catch (Exception back) when (back is IOException or UnauthorizedAccessException)
+                    {
+                        // (Plex started now would find no data folder, and make an empty library)
+                        lost = true;
+                        throw new BackupException($"The restore stopped part way ({e.Message}), and what was there couldn't be put back ({back.Message}). Nothing is lost: Plex's data is in {old}. Plex has been left stopped. Rename that folder back to {Path.GetFileName(target)} before starting Plex.");
+                    }
+                    throw;
+                }
                 if (registry)
                 {
                     try
@@ -74,7 +85,7 @@ public static class RestoreJob
             }
             finally
             {
-                if (wasRunning) try { Plex.Start(); } catch (Exception e) { warning = "Plex couldn't be started again: " + e.Message; }
+                if (wasRunning && !lost) try { Plex.Start(); } catch (Exception e) { warning = "Plex couldn't be started again: " + e.Message; }
                 KeepPlexPause.End();
             }
             return new Result(old, warning);

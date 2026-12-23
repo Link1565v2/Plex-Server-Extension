@@ -216,6 +216,38 @@ public static class Plex
     }
 }
 
+/// <summary>A note on disk while a backup has Plex stopped, so if this app (or the PC) goes down in between, Plex is
+/// started again at the next start rather than left off.</summary>
+public static class PlexStopped
+{
+    static string Note => Store.PathOf("plex-stopped.txt");
+
+    public static void Begin()
+    {
+        try { Directory.CreateDirectory(Env.Data); File.WriteAllText(Note, "Plex is stopped for a backup, and is started again when Plex Server Extension is done."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public static void End()
+    {
+        try { File.Delete(Note); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>At the start.</summary>
+    public static void Resume()
+    {
+        if (!File.Exists(Note)) return;
+        End();
+        try
+        {
+            if (Plex.IsRunning) return;
+            Plex.Start();
+            Log.Write("Plex had been stopped for a backup that was cut short, so it's been started again");
+        }
+        catch (Exception e) { Log.Write("Plex had been stopped for a backup that was cut short, and couldn't be started again: " + e.Message); }
+    }
+}
+
 /// <summary>Around anything that needs Plex to stay stopped: holds this app's own Keep Plex Running, and StormAmp's.
 /// StormAmp's starts Plex again within a minute of it stopping, which would be part way
 /// through a copy. It's switched off while Plex has to be stopped, and back on after. A note on disk means it's put

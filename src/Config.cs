@@ -22,7 +22,8 @@ public static class Env
     public static string PlexKey = V("PLEX_KEY") ?? @"Software\Plex, Inc.\Plex Media Server";      // (under HKCU)
     public static string StormAmpKey = V("STORMAMP_KEY") ?? @"Software\StormAmp";                   // (under HKCU)
     public static string StormAmpFolder = V("STORMAMP_FOLDER");                                     // "none": not installed
-    public static string RunValue = V("RUN_VALUE") ?? "Plex Server Extension";
+    // (a test copy never rewrites the real one's Start With Windows entry)
+    public static string RunValue = V("RUN_VALUE") ?? (V("DATA") == null ? "Plex Server Extension" : "Plex Server Extension Test");
     public static bool IsTest => V("DATA") != null;
 }
 
@@ -147,7 +148,12 @@ public static class Store
         lock (Gate)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Opt));
+            // (onto the disk itself before it takes the old one's place, or a power cut could leave a blank file)
+            using (var f = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                f.Write(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Opt)));
+                f.Flush(true);
+            }
             File.Move(path + ".tmp", path, true);
         }
     }

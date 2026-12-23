@@ -23,7 +23,7 @@ partial class MainForm
         var f = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         Label In(string t) { var l = Lbl(t); l.Margin = new Padding(0, 7, 8, 4); return l; }
         f.Controls.Add(Lbl("Clear Voices in Stereo", true, 11f));
-        f.Controls.Add(Note("Films and episodes in surround can be hard to hear on a TV or phone, because the voices get lost when the sound is mixed down. This adds a stereo track with the voices brought forward and an even loudness. The picture, the surround sound and the subtitles are copied as they are, and checked to be the same before the original is replaced."));
+        f.Controls.Add(Note("Films and episodes in surround can be hard to hear on a TV or phone, because the voices get lost when the sound is mixed down. This adds a stereo track with the voices brought forward and an even loudness. The picture, the surround sound and the subtitles are copied as they are. Before the original is replaced, the picture and sound are checked to be the same, and the subtitles and chapters to be all there."));
         stState.MaximumSize = new Size(700, 0);
         f.Controls.Add(stState);
         stCheck = Btn("Check Library", () => AskStereo("Checking the library", ct => { using var plex = new PlexApi(); return Stereo.Find(runner.Settings.Stereo, plex, runner.Progress, ct); }));
@@ -198,6 +198,8 @@ partial class MainForm
             var (file, r) = ((string, StereoRecord))l.SelectedItems[0].Tag;
             if (runner.Busy != null) { Msg.Show(d, "Something's running. Try again when it's finished.", "What's Been Done", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (Msg.Show(d, $"Put the original of {r.Title} back, and take away the one with the new track?", "What's Been Done", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            // (a job that's due can start while the question's up)
+            if (runner.Busy != null) { Msg.Show(d, "Something started running in the meantime. Try again when it's finished.", "What's Been Done", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             try { Stereo.PutBack(file); } catch (Exception e) when (e is BackupException or IOException or UnauthorizedAccessException) { Msg.Show(d, e.Message, "What's Been Done", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             Fill();
         });

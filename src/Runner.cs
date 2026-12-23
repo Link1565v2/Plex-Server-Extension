@@ -40,7 +40,10 @@ public class Runner
     {
         if (!Settings.Ready || Handled(k)) return null;
         var j = State.For(k);
-        var next = Settings.For(k).Next(j.Since == default ? Began : j.Since);
+        var since = j.Since == default ? Began : j.Since;
+        // (written down while the PC's clock was far ahead: or nothing would be due until then)
+        if (since > DateTime.Now.AddDays(1)) since = DateTime.Now;
+        var next = Settings.For(k).Next(since);
         return next != null && j.RetryAt is DateTime r && r < next ? r : next;
     }
 
@@ -220,6 +223,7 @@ public class Runner
     /// <summary>At the start: anything the last run was cut short in the middle of.</summary>
     public void ClearUp() => Go("Clearing up", ct =>
     {
+        PlexStopped.Resume();
         KeepPlexPause.End();
         Progress.Start("Clearing up…");
         foreach (var f in Settings.Folders(Kind.Playlists)) Backups.ClearUnfinished(f, Progress);

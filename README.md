@@ -37,9 +37,10 @@ Off until it's turned on.
 - **Subtitles** are marked to match (in MKVs): with English sound, only the forced, or signs and songs, ones come on, else
   none; with no English sound, the full English ones. All of them stay in the file.
 - **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and
-  sound track has to be the same, byte for byte, with all the subtitles, fonts, chapters and HDR details, the right length
-  and in step. If anything differs, the original stays.
-- **Originals** are kept for 7 days in `Plex Server Extension Originals` on the same drive, then deleted. **What's Been
+  sound track has to be the same, byte for byte, with the HDR details, the right length and in step; and every subtitle,
+  font and chapter has to be there (those are counted, not compared). If anything differs, the original stays.
+- **Originals** are kept for 7 days in `Plex Server Extension Originals` at the top of the same drive (so keeping one
+  is a rename, not a copy; a `.plexignore` there keeps Plex out of it), then deleted. **What's Been
   Done** can put one back until then, and says how many are kept and how much room they take. If the film has been
   renamed, replaced or deleted in the meantime, its original stays 30 days longer, then goes too.
 - **When something's in the way.** If Plex stops answering (it may be updating itself), the run waits ten minutes, then
@@ -84,11 +85,15 @@ Off until it's turned on.
   still in the database backups.
 - **Restoring** copies the backup beside Plex's folder and checks it first, then closes Plex just for the swap. What was
   there is kept as `....before-restore-<date>` until you delete it.
+- **A full backup drive.** Old backups only go after a good new one, so once the drive is too full for the next one,
+  every backup fails, and says so, until you delete one yourself (Backups tab, Delete or Clean Up Now).
 - **Keep Plex Running** (off until you tick it, in Settings or the tray's menu), the same as StormAmp's: checks every 30
   seconds and starts Plex Media Server if it's been missing twice in a row. It leaves Plex's own updates alone, waits 5
   minutes between tries, and never starts Plex while a backup or restore has it stopped. It only works while you're signed
   in to Windows. Where StormAmp's service is doing it, that one does and this one stands back.
 - **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
+- **Uninstalling** leaves your backups, the settings folder, any kept originals (`Plex Server Extension Originals` on
+  each media drive) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
 - **Updating.** Run the new setup: it closes Plex Server Extension by itself and opens it again after, unless it's busy (then it
   says so and offers to try again).
 - **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
@@ -104,11 +109,14 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
   Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
   (`tools\release.ps1`, which can also be run alone; `-DryRun` shows what it would do). It does nothing if anything is
-  not committed, and `publish.ps1 -NoRelease` skips it.
+  not committed, or if the setup in `dist` wasn't built from the code as it is now, and `publish.ps1 -NoRelease` skips
+  it. The release only shows once the setup is on it.
 - `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
-  never touch the real one, its registry key or StormAmp's.
-- `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings.
+  never touch the real one's data, its registry key or StormAmp's. They do run the real Plex's own `Plex SQLite.exe`, on
+  the stand-in's files only, and keep any originals inside the test folder.
+- `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings
+  (and its own Start With Windows entry).
 
 ## Licence
 

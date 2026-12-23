@@ -42,6 +42,7 @@ static partial class Tests
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any()) { Console.WriteLine("Give an empty folder"); return 2; }
         const string key = @"Software\PlexBackupTest";
         Env.Data = Path.Combine(root, "app");
+        Stereo.KeptBase = Path.Combine(root, "top of the drive");      // (kept originals stay in the test's own folder)
         Env.PlexData = Path.Combine(root, "local", "Plex Media Server");
         Env.PlexExe = Path.Combine(root, "prog", "Plex Media Server.exe");
         Env.PlexSqlite = @"C:\Program Files\Plex\Plex Media Server\Plex SQLite.exe";

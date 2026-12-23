@@ -8,6 +8,9 @@ if (-not $StormAmp -and (Test-Path "$PSScriptRoot\stormamp-checkout.txt")) { $St
 if (-not $StormAmp) { $StormAmp = Join-Path (Split-Path $PSScriptRoot) 'StormAmp' }
 if (-not (Test-Path "$StormAmp\matcher.py")) { throw "No StormAmp checkout at ${StormAmp}: give -StormAmp <folder>" }
 $v = ([xml](Get-Content "$PSScriptRoot\src\PlexBackup.csproj")).Project.PropertyGroup.Version
+# (what the code is now: written beside the setup once it's made, and checked before it's released)
+$from = & "$PSScriptRoot\tools\release.ps1" -Source
+Remove-Item "$PSScriptRoot\dist\built-from.txt" -ErrorAction SilentlyContinue
 dotnet publish "$PSScriptRoot\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o "$PSScriptRoot\dist" --nologo -v q
 if ($LASTEXITCODE) { throw 'The build failed' }
 
@@ -31,6 +34,7 @@ if (Test-Path $iscc) {
     # (antivirus can hold the new file for a moment, which fails it: so a few tries)
     foreach ($try in 1..5) { & $iscc /Q "/DAppVersion=$v" "$PSScriptRoot\setup.iss"; if (-not $LASTEXITCODE) { break }; Start-Sleep 3 }
     if ($LASTEXITCODE) { throw 'The installer failed' }
+    Set-Content "$PSScriptRoot\dist\built-from.txt" $from
 }
 Get-ChildItem "$PSScriptRoot\dist" | Format-Table Name, Length
 

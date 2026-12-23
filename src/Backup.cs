@@ -125,7 +125,8 @@ public static class Backups
         p.Start(stage);
         string gone = path;
         if (!path.EndsWith(Partial) && !path.EndsWith(Deleting)) Directory.Move(path, gone = path + Deleting);
-        var files = new DirectoryInfo(gone).EnumerateFiles("*", Files.Everything).Select(f => (f.FullName, f.IsReadOnly)).ToList();
+        // (a junction or link inside it is taken away as a link: what it points at is never gone into)
+        var files = new DirectoryInfo(gone).EnumerateFiles("*", Files.NoLinks).Select(f => (f.FullName, f.IsReadOnly)).ToList();
         p.Start(stage, files.Count, true);
         // (any that won't go now are tried again, and named, by the last line)
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 4 }, f =>
@@ -138,7 +139,22 @@ public static class Backups
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             p.Add(1);
         });
-        Directory.Delete(gone, true);
+        try { Directory.Delete(gone, true); }
+        catch (UnauthorizedAccessException)
+        {
+            // (.NET says a junction couldn't be taken away even when it was: so look, and try once more without them)
+            if (!Directory.Exists(gone)) return;
+            Unlink(new DirectoryInfo(gone));
+            Directory.Delete(gone, true);
+        }
+    }
+
+    /// <summary>Takes away the links to other folders inside this one: the links themselves, not what they point at.</summary>
+    static void Unlink(DirectoryInfo d)
+    {
+        foreach (var sub in d.EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = 0 }))
+            if (sub.Attributes.HasFlag(FileAttributes.ReparsePoint)) sub.Delete();
+            else Unlink(sub);
     }
 
     /// <summary>What a backup cut short (a power cut, say) left behind.</summary>
@@ -164,6 +180,7 @@ public static class Files
     }
 
     public static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
+    public static readonly EnumerationOptions NoLinks = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
     public record Entry(string Rel, long Length);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -330,6 +347,7 @@ public static class BackupJob
                     p.Start("Stopping Plex…");
                     wasRunning = Plex.IsRunning;
                     stopped = true;
+                    if (wasRunning) PlexStopped.Begin();
                     KeepPlexPause.Begin();
                     Plex.Stop();
                     info.PlexStopped = true;
@@ -360,6 +378,7 @@ public static class BackupJob
                     if (wasRunning)
                         try { Plex.Start(); }
                         catch (Exception e) { info.Warnings.Add("Plex couldn't be started again: " + e.Message); Log.Write("Plex couldn't be started again: " + e.Message); }
+                    PlexStopped.End();
                     KeepPlexPause.End();
                 }
             }

@@ -215,7 +215,8 @@ partial class MainForm : Form
     {
         if (!Ready() || runner.Busy != null) return;
         var s = runner.Settings;
-        var extra = Enum.GetValues<Kind>().SelectMany(k => Backups.Extra(s.Folders(k), k, s.Keep(k), s.CleanAccess)).ToList();
+        // (playlist backups made another way are never cleaned up, here or by themselves)
+        var extra = Enum.GetValues<Kind>().SelectMany(k => Backups.Extra(s.Folders(k), k, s.Keep(k), k != Kind.Playlists && s.CleanAccess)).ToList();
         if (extra.Count == 0) { Msg.Show(this, "There's nothing to clean up: no more backups than Settings says to keep." + (s.CleanAccess ? "" : "\n\nBackups made by external method aren't counted. You can change that in Settings."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
         if (Msg.Show(this, $"Delete {(extra.Count == 1 ? "this old backup" : $"these {extra.Count} old backups")} for good? They don't go to the Recycle Bin, so it can't be undone.\n\n{Names(extra)}", "Clean Up Now", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             runner.CleanUp(extra);
@@ -223,12 +224,28 @@ partial class MainForm : Form
 
     BackupItem Picked => (BackupItem)list.SelectedItems[0].Tag;
 
+    int filling;
+    /// <summary>The folder is read off the window's own thread: a share that can't be reached takes a long time to say so.</summary>
     void FillBackups()
+    {
+        int mine = ++filling;
+        var s = runner.Settings;
+        Task.Run(() =>
+        {
+            List<BackupItem> all;
+            try { all = Backups.List(s).ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("The backups couldn't be listed: " + e.Message); all = new(); }
+            try { BeginInvoke(() => { if (mine == filling && !IsDisposed) FillBackups(all); }); }
+            catch (InvalidOperationException) { }       // (the window's gone)
+        });
+    }
+
+    void FillBackups(List<BackupItem> all)
     {
         string was = list.SelectedItems.Count == 1 ? Picked.Path : null;
         list.BeginUpdate();
         list.Items.Clear();
-        foreach (var b in Backups.List(runner.Settings))
+        foreach (var b in all)
         {
             var i = new ListViewItem(new[] { b.When.ToString("ddd d MMM yyyy, h:mm tt"), PlexBackupApp.Text.Name(b.Kind), b.Info == null ? "" : PlexBackupApp.Text.Size(b.Info.Bytes), b.Status }) { Tag = b };
             if (b.Info?.Warnings.Count > 0) i.ToolTipText = string.Join("\n", b.Info.Warnings);

@@ -373,10 +373,42 @@ public static class Stereo
     }
 
     // ------------------------------------------------------------ one file
+    /// <summary>For the tests: where originals are kept, in place of the top of the film's drive.</summary>
+    public static string KeptBase;
+
+    /// <summary>The top of the drive the file is really on, so keeping its original is a rename and never a copy. Mostly
+    /// that's the drive letter; but a folder on the way may be another drive mounted there (then that folder is the top),
+    /// or a link to somewhere else (then it's the top of wherever that is).</summary>
+    public static string DriveTop(string file, int depth = 0)
+    {
+        try
+        {
+            for (var d = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))); d?.Parent != null; d = d.Parent)
+            {
+                if (!d.Exists || !d.Attributes.HasFlag(FileAttributes.ReparsePoint) || d.LinkTarget is not string to) continue;
+                if (to.Contains("Volume{", StringComparison.OrdinalIgnoreCase)) return d.FullName;
+                if (depth < 8) return DriveTop(Path.Combine(Path.GetFullPath(to, d.Parent.FullName), "x"), depth + 1);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return Path.GetPathRoot(Path.GetFullPath(file));
+    }
+
+    static bool InKept(string file) => file.Contains(Path.DirectorySeparatorChar + KeptFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     static string KeptPath(string file)
     {
-        string p = Path.Combine(Path.GetPathRoot(file), KeptFolder, $"{DateTime.Now:yyMMdd_HHmmss}_{Path.GetFileName(file)}");
-        for (int n = 2; File.Exists(p); n++) p = Path.Combine(Path.GetPathRoot(file), KeptFolder, $"{DateTime.Now:yyMMdd_HHmmss}_{n}_{Path.GetFileName(file)}");
+        string dir = Path.Combine(KeptBase ?? DriveTop(file), KeptFolder);
+        try
+        {
+            // (if a library is the whole drive, Plex would take the kept originals for more films)
+            Directory.CreateDirectory(dir);
+            string ignore = Path.Combine(dir, ".plexignore");
+            if (!File.Exists(ignore)) File.WriteAllText(ignore, "# Originals kept by Plex Server Extension: not for the library.\n*\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        string p = Path.Combine(dir, $"{DateTime.Now:yyMMdd_HHmmss}_{Path.GetFileName(file)}");
+        for (int n = 2; File.Exists(p); n++) p = Path.Combine(dir, $"{DateTime.Now:yyMMdd_HHmmss}_{n}_{Path.GetFileName(file)}");
         return p;
     }
 
@@ -649,7 +681,7 @@ public static class Stereo
         var found = new List<StereoItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static IEnumerable<JsonElement> In(JsonElement e, string name) => e.TryGetProperty(name, out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray() : Enumerable.Empty<JsonElement>();
-        bool Worth(string f) => f.Length > 0 && CanDo(f) && (s.Convert || TargetOf(f) == f) && !seen.Contains(f) && Wanted(f, s.Rule);
+        bool Worth(string f) => f.Length > 0 && !InKept(f) && CanDo(f) && (s.Convert || TargetOf(f) == f) && !seen.Contains(f) && Wanted(f, s.Rule);
         foreach (var (key, type, title) in plex.Sections(ct).Where(x => x.type is "movie" or "show" && !s.Skip.Contains(x.key)))
         {
             p.Start($"Looking through {title}…");

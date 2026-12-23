@@ -223,7 +223,7 @@ static partial class Tests
             .All(change => { var m = B(); change(m); return Stereo.Compare(A(), m, h, hb, PL) != null; }));
 
         // ---- cut short (as by a power cut), at each point
-        string keptOne = Path.Combine(Path.GetPathRoot(root), Stereo.KeptFolder, "test_" + Path.GetFileName(root) + "_One.mkv");
+        string keptOne = Path.Combine(Stereo.KeptBase, Stereo.KeptFolder, "test_" + Path.GetFileName(root) + "_One.mkv");
         Directory.CreateDirectory(Path.GetDirectoryName(keptOne));
         void Cut(string old) => Store.Save("stereo-now-test.json", new StereoNow { File = one, Target = one, Partial = one + ".stereo-partial", Old = old });
         Cut(keptOne); File.WriteAllText(one + ".stereo-partial", "half"); Stereo.ClearUp();
