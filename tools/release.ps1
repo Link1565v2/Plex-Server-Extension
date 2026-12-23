@@ -53,7 +53,7 @@ $notes = @"
 $($changes -join "`n")
 
 ### Install
-Download **PlexServerExtensionSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64). Stereo Sound needs [ffmpeg](https://ffmpeg.org): tick Download ffmpeg in the setup, or use one that's installed already.
+Download **PlexServerExtensionSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). Stereo Sound needs [ffmpeg](https://ffmpeg.org): tick Download ffmpeg in the setup, or use one that's installed already.
 
 SHA-256: ``$hash``
 "@

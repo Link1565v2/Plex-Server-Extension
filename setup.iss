@@ -157,10 +157,30 @@ begin
   Result := RegValueExists(HKCU, RunKey, '{#RunValue}') or RegValueExists(HKCU, RunKey, '{#OldRunValue}');
 end;
 
+// The .NET 10 Desktop Runtime (x64), where .NET's own setup says it is, or where it always goes.
+function HasDotNet: Boolean;
+var
+  Dir: String;
+  F: TFindRec;
+begin
+  if not RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', Dir) then Dir := ExpandConstant('{commonpf64}\dotnet');
+  Result := FindFirst(AddBackslash(Dir) + 'shared\Microsoft.WindowsDesktop.App\10.0.*', F);
+  if Result then FindClose(F);
+end;
+
+// Looked for before anything's changed: without it the new version can't start, and an update would leave no backups running.
 function InitializeSetup: Boolean;
+var
+  Code: Integer;
 begin
   Updating := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#IdKey}_is1');
-  Result := True;
+  Result := HasDotNet;
+  if Result then Exit;
+  Log('The .NET 10 Desktop Runtime (x64) isn''t installed, so nothing was changed');
+  if WizardSilent then Exit;
+  if MsgBox('Plex Server Extension needs the .NET 10 Desktop Runtime (x64) from Microsoft, and it isn''t on this PC. Nothing has been changed.' + #13#10#13#10 +
+    'Open the page to download it? Run this setup again once it''s installed.', mbConfirmation, MB_YESNO) = IDYES then
+    ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // An update shows what's chosen now: it may have been changed in the app since the last setup.

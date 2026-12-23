@@ -350,8 +350,8 @@ class Bar : Control
     int value, at;
     bool busy;
     public Bar() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); TabStop = false; AccessibleRole = AccessibleRole.ProgressBar; tick.Tick += (_, _) => { if (Visible) { at = (at + 12) % 1300; Invalidate(); } }; }
-    public int Value { set { if (this.value != value) { this.value = value; Invalidate(); } } }
-    public bool Busy { set { if (busy != value) { busy = value; tick.Enabled = value; Invalidate(); } } }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public int Value { set { if (this.value != value) { this.value = value; Invalidate(); } } }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public bool Busy { set { if (busy != value) { busy = value; tick.Enabled = value; Invalidate(); } } }
     protected override void Dispose(bool disposing) { if (disposing) tick.Dispose(); base.Dispose(disposing); }
 
     protected override void OnPaint(PaintEventArgs e)

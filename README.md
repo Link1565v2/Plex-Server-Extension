@@ -94,6 +94,8 @@ Off until it's turned on.
 - **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
 - **Uninstalling** leaves your backups, the settings folder, any kept originals (`Plex Server Extension Originals` on
   each media drive) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
+- **It needs the .NET 10 Desktop Runtime (x64)** from Microsoft. The setup looks for it first; without it, it changes
+  nothing and offers the download page.
 - **Updating.** Run the new setup: it closes Plex Server Extension by itself and opens it again after, unless it's busy (then it
   says so and offers to try again).
 - **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
@@ -105,6 +107,7 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 
 ## Building
 
+- Building needs the .NET 10 SDK.
 - `publish.ps1` makes `dist\PlexServerExtension.exe` and `dist\PlexServerExtensionSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
   Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
