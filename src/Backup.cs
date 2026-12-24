@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace PlexBackupApp;
@@ -13,7 +12,7 @@ public class BackupInfo
     public Kind Kind { get; set; }
     public DateTime Started { get; set; }
     public DateTime Finished { get; set; }
-    public string Computer { get; set; } = Environment.MachineName;
+    public string Computer { get; set; } = Os.Computer;
     public bool PlexStopped { get; set; }
     public long Files { get; set; }
     public long Bytes { get; set; }
@@ -26,7 +25,7 @@ public record BackupItem(string Path, Kind Kind, DateTime When, BackupInfo Info)
 {
     public bool Ours => Info != null;
     /// <summary>Made by this app on this computer: another computer's, in a folder they share, are never counted or cleaned up.</summary>
-    public bool Here => Ours && string.Equals(Info.Computer ?? Environment.MachineName, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+    public bool Here => Ours && string.Equals(Info.Computer ?? Os.Computer, Os.Computer, StringComparison.OrdinalIgnoreCase);
     public string Status => Info == null ? "Made by external method" : (Info.Warnings.Count == 0 ? "Good" : "Finished with warnings") + (Here ? "" : $" (made on {Info.Computer})");
 }
 
@@ -38,7 +37,7 @@ public static class Backups
     public const string InfoFile = "backup-info.json", RegFile = "PlexRegistryBackup.reg", Partial = ".partial", Deleting = ".deleting", MakerFile = "being-made-by.txt";
 
     /// <summary>Says which computer is making an unfinished backup, so another one sharing the folder leaves it alone.</summary>
-    public static void Mark(string partial) => File.WriteAllText(Path.Combine(partial, MakerFile), Environment.MachineName);
+    public static void Mark(string partial) => File.WriteAllText(Path.Combine(partial, MakerFile), Os.Computer);
     public static void Unmark(string partial) => File.Delete(Path.Combine(partial, MakerFile));
 
     /// <summary>An unfinished or half-deleted one that another computer is in the middle of.</summary>
@@ -48,7 +47,7 @@ public static class Backups
         {
             string maker = Path.Combine(leftover, MakerFile), info = Path.Combine(leftover, InfoFile);
             string by = File.Exists(maker) ? File.ReadAllText(maker).Trim() : File.Exists(info) ? Store.Read<BackupInfo>(info)?.Computer : null;
-            return !string.IsNullOrEmpty(by) && !string.Equals(by, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+            return !string.IsNullOrEmpty(by) && !string.Equals(by, Os.Computer, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
     }
@@ -176,26 +175,21 @@ public static class Files
     public static bool Same(string a, string b)
     {
         static string Full(string p) { try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)); } catch (Exception) { return p; } }
-        return string.Equals(Full(a ?? ""), Full(b ?? ""), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(Full(a ?? ""), Full(b ?? ""), Os.Names);
     }
 
     public static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
     public static readonly EnumerationOptions NoLinks = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
     public record Entry(string Rel, long Length);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool GetDiskFreeSpaceEx(string dir, out ulong free, out ulong total, out ulong totalFree);
-
-    public static (long free, long total) Space(string folder) => GetDiskFreeSpaceEx(folder, out ulong free, out ulong total, out _) ? ((long)free, (long)total) : (0, 0);
+    public static (long free, long total) Space(string folder) => Os.Space(folder) ?? (0, 0);
 
     public static void NeedSpace(string folder, long bytes, string what)
     {
         long need = bytes + bytes / 50 + (500L << 20);
-        if (!GetDiskFreeSpaceEx(folder, out ulong free, out _, out _)) return;
-        if (free < (ulong)need) throw new BackupException($"Not enough room for {what}: it needs about {Text.Size(need)}, and {Path.GetPathRoot(folder)} has {Text.Size((long)free)} free.");
+        if (Os.Space(folder) is not var (free, _)) return;
+        if (free < need) throw new BackupException($"Not enough room for {what}: it needs about {Text.Size(need)}, and {Os.DriveOf(folder)} has {Text.Size(free)} free.");
     }
-
-    static bool DiskFull(Exception e) => (e.HResult & 0xFFFF) is 112 or 39;
 
     static bool Reachable(string folder) { try { return Directory.Exists(folder); } catch (Exception) { return false; } }
 
@@ -238,7 +232,7 @@ public static class Files
                     try { File.Delete(to); } catch { }
                     return false;
                 }
-                if (go == 3 || DiskFull(e)) throw;
+                if (go == 3 || Os.DiskFull(e)) throw;
                 if (ct.WaitHandle.WaitOne(1000)) ct.ThrowIfCancellationRequested();
             }
         }
@@ -267,7 +261,7 @@ public static class Files
                 }
                 catch (Exception x) when (x is IOException or UnauthorizedAccessException)
                 {
-                    if (DiskFull(x)) throw new BackupException("The drive filled up part way through.");
+                    if (Os.DiskFull(x)) throw new BackupException("The drive filled up part way through.");
                     // (a drive or share that's dropped: not tried again for every file still to go)
                     if (!Reachable(to)) throw new BackupException($"{to} can't be reached any more (has its drive or share gone?), so the copy stopped.");
                     failed.Add($"{e.Rel}: {x.Message}");
@@ -293,17 +287,18 @@ public static class Files
 public static class BackupJob
 {
     static readonly Regex Dated = new(@"\.db-\d{4}-\d{2}-\d{2}$", RegexOptions.IgnoreCase);
-    static readonly Regex OwnLeftovers = new(@"\.(before-restore-\d{6}-\d{6}|restoring)(\\|$)", RegexOptions.IgnoreCase);
+    static readonly Regex OwnLeftovers = new(@"\.(before-restore-\d{6}-\d{6}|restoring)([\\/]|$)", RegexOptions.IgnoreCase);
     static readonly string[] Cache = { @"Cache\", @"Updates\" }, Logs = { @"Logs\", @"Crash Reports\" };
 
     static bool Inside(string path, string folder) =>
-        (Path.GetFullPath(path).TrimEnd('\\') + "\\").StartsWith(Path.GetFullPath(folder).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        Ended(path).StartsWith(Ended(folder), Os.Names);
+    static string Ended(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
 
     /// <summary>Why this can't be the backup folder, or null.</summary>
     public static string WhyNotFolder(string folder)
     {
         if (string.IsNullOrWhiteSpace(folder)) return "Choose a folder for the backups.";
-        if (!Path.IsPathFullyQualified(folder)) return @"Use a full path, such as D:\Backups\Plex or \\nas\backups\plex.";
+        if (!Path.IsPathFullyQualified(folder)) return $"Use a full path, such as {Os.PathExample}.";
         if (Inside(folder, Plex.DataFolder)) return "The backups can't go inside Plex's own data folder.";
         try
         {
@@ -311,7 +306,7 @@ public static class BackupJob
             string t = Path.Combine(folder, $".plexbackup-{Guid.NewGuid():N}.tmp");
             File.WriteAllText(t, "");
             File.Delete(t);
-            return null;
+            return Os.WhyNotFolder(folder);
         }
         catch (Exception e) { return "That folder can't be written to: " + e.Message; }
     }
@@ -319,7 +314,7 @@ public static class BackupJob
     public static Outcome Run(Kind kind, Settings s, Progress p, CancellationToken ct)
     {
         if (WhyNotFolder(s.Folder) is string why) throw new BackupException(why);
-        if (!Plex.Found) throw new BackupException($"Plex's library database isn't in {Plex.Databases}.");
+        if (Plex.WhyNot is string wrong) throw new BackupException(wrong);
         bool full = kind == Kind.Full;
         string from = full ? Plex.DataFolder : Plex.Databases;
 
@@ -337,7 +332,7 @@ public static class BackupJob
         {
             Directory.CreateDirectory(to);
             Backups.Mark(partial);
-            try { Plex.ExportRegistry(Path.Combine(partial, Backups.RegFile)); }
+            try { Plex.SaveSettings(partial); }
             catch (BackupException e) { info.Warnings.Add(e.Message); }
 
             try
@@ -358,7 +353,7 @@ public static class BackupJob
 
                 p.Start("Copying the databases…", total);
                 foreach (var d in dirs) Directory.CreateDirectory(Path.Combine(to, d));
-                foreach (var e in dbs) Sqlite.Snapshot(Path.Combine(from, e.Rel), Path.Combine(to, e.Rel), p.Add, ct);
+                foreach (var e in dbs) Os.CopyDatabase(Path.Combine(from, e.Rel), Path.Combine(to, e.Rel), p.Add, ct);
                 if (full) p.Stage = "Copying Plex's data folder…";
                 var (_, _, gone, failed) = Files.Copy(from, to, plain, p, ct);
                 if (gone > 0) Log.Write($"{gone} file{(gone == 1 ? "" : "s")} went away while being copied, so not in the backup (Plex tidies its own cache and logs)");
@@ -422,9 +417,10 @@ public static class BackupJob
             ct.ThrowIfCancellationRequested();
             string rel = Path.GetRelativePath(from, i.FullName);
             if (OwnLeftovers.IsMatch(rel)) continue;
-            bool In(string[] tops) => tops.Any(c => (rel + "\\").StartsWith(c, StringComparison.OrdinalIgnoreCase));
+            bool In(string[] tops) => tops.Any(c => (rel.Replace('/', '\\') + "\\").StartsWith(c, StringComparison.OrdinalIgnoreCase));
             if (full && (!s.IncludeCache && In(Cache) || !s.IncludeLogs && In(Logs))) continue;
             if (i is DirectoryInfo) { dirs.Add(rel); continue; }
+            if (!Os.Ordinary(i.FullName)) continue;
             // (Plex's own dated copies: in a full backup if wanted, never in a database one, which is a newer copy of the same)
             if (Dated.IsMatch(rel) && !(full && s.IncludeDated)) continue;
             try { all.Add(new Files.Entry(rel, ((FileInfo)i).Length)); } catch (FileNotFoundException) { }

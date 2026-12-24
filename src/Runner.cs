@@ -1,12 +1,8 @@
-using System.Runtime.InteropServices;
-
 namespace PlexBackupApp;
 
 /// <summary>Runs jobs, one at a time, when they're due or when asked.</summary>
 public class Runner
 {
-    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
-
     public Settings Settings = Store.Load<Settings>("settings.json");
     public State State = Store.Load<State>("state.json");
     public Progress Progress { get; } = new();
@@ -260,12 +256,12 @@ public class Runner
         }
         new Thread(() =>
         {
-            SetThreadExecutionState(0x80000001);            // (the PC doesn't go to sleep part way through)
+            Os.StayAwake(true);            // (the PC doesn't go to sleep part way through)
             try { work(ct); }
             catch (Exception e) { Log.Write(what + ": " + e); }
             finally
             {
-                SetThreadExecutionState(0x80000000);
+                Os.StayAwake(false);
                 Progress.Start("");
                 LastBusy = DateTime.Now;
                 Busy = null;

@@ -3,12 +3,12 @@ using System.Text;
 
 namespace PlexBackupApp;
 
-/// <summary>Copies a database that's in use, with SQLite's own backup functions (the copy of SQLite that comes with
-/// Windows). It copies whole pages, so it doesn't need Plex's additions to SQLite, and what's still in the -wal file is
+/// <summary>Copies a database that's in use, with SQLite's own backup functions (on Windows, the copy of SQLite that
+/// comes with it). It copies whole pages, so it doesn't need Plex's additions to SQLite, and what's still in the -wal file is
 /// included. A plain file copy of a database in use can be torn; this can't.</summary>
 public static class Sqlite
 {
-    const string Dll = "winsqlite3.dll";
+    const string Dll = Os.SqliteDll;
     [DllImport(Dll)] static extern int sqlite3_open_v2(byte[] file, out IntPtr db, int flags, IntPtr vfs);
     [DllImport(Dll)] static extern int sqlite3_close(IntPtr db);
     [DllImport(Dll)] static extern int sqlite3_busy_timeout(IntPtr db, int ms);
