@@ -48,6 +48,7 @@ static partial class Tests
         Env.PlexSqlite = @"C:\Program Files\Plex\Plex Media Server\Plex SQLite.exe";
         Env.PlexKey = key + @"\Plex";
         Env.StormAmpKey = key + @"\StormAmp";
+        Env.StormAmpKeeper = "PlexBackupTestKeeper";
         Env.StormAmpFolder = "none";
         using (var k = Registry.CurrentUser.CreateSubKey(Env.PlexKey)) { k.SetValue("FriendlyName", "Stand-in"); k.SetValue("PlexOnlineToken", "not-a-real-token"); }
         using (var k = Registry.CurrentUser.CreateSubKey(Env.StormAmpKey)) k.SetValue("KeepPlexRunning", 1, RegistryValueKind.DWord);
@@ -530,9 +531,17 @@ static partial class Tests
         Plex.Stop(); Env.PlexExe = Path.Combine(Path.GetDirectoryName(exe), "Not There.exe");
         Check("not installed there: nothing happens", !Twice());
         Env.PlexExe = exe;
+        k = new KeepAlive(() => on) { Updating = () => false, StormAmpDoes = () => false };
+        t = DateTime.Now;
+        Check("just signed in: Plex's own start goes first", !k.Check(t) && !k.Check(t = t.AddSeconds(30)) && !k.Check(t = t.AddSeconds(60)) && PlexPid == 0);
+        Check("and is started once that's had two minutes", k.Check(t.AddSeconds(40)) && Plex.IsRunning);
+        Plex.Stop();
+        bool before = KeepAlive.StormAmpIsHere;
+        using (new Mutex(false, @"Local\" + Env.StormAmpKeeper)) Check("StormAmp's tray icon is seen while it's there", !before && KeepAlive.StormAmpIsHere);
+        Check("and not after", !KeepAlive.StormAmpIsHere);
 
         // the real watcher, quickly, against something that keeps holding and letting go
-        var fast = new KeepAlive(() => on) { Updating = () => false, StormAmpDoes = () => false, Every = TimeSpan.FromMilliseconds(40), Gap = TimeSpan.Zero };
+        var fast = new KeepAlive(() => on) { Updating = () => false, StormAmpDoes = () => false, Every = TimeSpan.FromMilliseconds(40), Gap = TimeSpan.Zero, Wait = TimeSpan.Zero };
         fast.Watch();
         int bad = 0, up = 0;
         for (int i = 0; i < 12; i++)

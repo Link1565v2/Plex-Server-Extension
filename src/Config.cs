@@ -22,6 +22,7 @@ public static class Env
     public static string PlexKey = V("PLEX_KEY") ?? @"Software\Plex, Inc.\Plex Media Server";      // (under HKCU)
     public static string StormAmpKey = V("STORMAMP_KEY") ?? @"Software\StormAmp";                   // (under HKCU)
     public static string StormAmpFolder = V("STORMAMP_FOLDER");                                     // "none": not installed
+    public static string StormAmpKeeper = V("STORMAMP_KEEPER") ?? "StormAmpPlexKeeper";            // (a mutex its tray icon holds, in its own session)
     // (a test copy never rewrites the real one's Start With Windows entry)
     public static string RunValue = V("RUN_VALUE") ?? (V("DATA") == null ? "StormKeeper" : "StormKeeper Test");
     public static bool IsTest => V("DATA") != null;
