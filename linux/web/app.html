@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StormKeeper</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head><body>
+<header><img src="/mark.svg" alt=""><h1>StormKeeper</h1><span id="clock" class="quiet"></span><button id="leave" hidden>Sign Out</button></header>
+<main>
+<section class="card" id="first" hidden><h2>Choose a Password</h2>
+  <p class="quiet">The code is in the log of StormKeeper's container (or on the setup page's last step).</p>
+  <form id="firstForm"><label class="field"><span>Code</span><input type="text" id="code" autocomplete="off" required></label>
+  <label class="field"><span>Password</span><input type="password" id="new1" autocomplete="new-password" minlength="8" required></label>
+  <label class="field"><span>The Same Again</span><input type="password" id="new2" autocomplete="new-password" required></label>
+  <button class="main">Continue</button></form><p id="firstSaid" class="said"></p></section>
+<section class="card" id="enter" hidden><h2>Sign In</h2>
+  <form id="enterForm"><label class="field"><span>Password</span><input type="password" id="pass" autocomplete="current-password" required></label>
+  <button class="main">Sign In</button></form><p id="enterSaid" class="said"></p></section>
+<div id="inside" hidden>
+<nav role="tablist"><button data-tab="status">Status</button><button data-tab="backups">Backups</button><button data-tab="settings">Settings</button><button data-tab="activity">Activity</button></nav>
+<div id="status">
+  <section class="card" id="busy" hidden><h2 id="busyWhat"></h2><p id="stage"></p><progress id="bar"></progress><p id="amounts" class="quiet"></p><button id="cancel">Cancel</button></section>
+  <section class="card" id="lastBox" hidden><h2 id="lastTitle"></h2><p id="lastText"></p></section>
+  <div id="jobs"></div>
+  <p id="plex"></p><p id="jobSaid" class="said"></p>
+</div>
+<div id="backups" hidden><p id="space" class="quiet"></p><section class="card" id="list"></section><p id="listSaid" class="said"></p></div>
+<div id="settings" hidden><form id="prefs">
+  <section class="card"><h2>Where Backups Go</h2>
+    <label class="field"><span>Folder</span><input type="text" id="folder" list="shared" placeholder="/backups" required></label>
+    <label class="field"><span>A Different Folder for Playlists (Optional)</span><input type="text" id="listFolder" list="shared"></label><datalist id="shared"></datalist>
+    <p class="quiet">Only folders shared with StormKeeper's container can be used. To share another, run the setup again.</p></section>
+  <section class="card"><h2>When</h2><div id="plans"></div><p class="quiet">“Monthly” is the first such day of the month. Times are in <span id="zone"></span>.</p></section>
+  <section class="card"><h2>In a Backup of Everything</h2>
+    <label class="tick"><input type="checkbox" id="dated"> Plex's own dated copies of its databases</label>
+    <label class="tick"><input type="checkbox" id="cache"> Cache and downloaded updates</label><label class="tick"><input type="checkbox" id="logs"> Logs and crash reports</label></section>
+  <section class="card"><h2>Playlists</h2>
+    <label class="tick"><input type="checkbox" id="csv"> CSV files (StormAmp can import these)</label><label class="tick"><input type="checkbox" id="m3u"> M3U8 files</label>
+    <label class="tick"><input type="checkbox" id="newLists"> New playlists, as they're made</label>
+    <div class="row"><button type="button" id="pick">Choose Playlists…</button></div><div id="picks"></div><p id="pickSaid" class="said"></p></section>
+  <section class="card"><h2>Plex</h2><label class="field"><span>Plex's Address</span><input type="text" id="plexUrl" required></label>
+    <div class="row"><button type="button" id="tryPlex">Test</button><span id="trySaid" class="said"></span></div></section>
+  <div class="row"><button class="main" id="save">Save</button><span id="saveSaid" class="said"></span></div></form>
+  <section class="card"><h2>Change the Password</h2><form id="passForm"><label class="field"><span>Old Password</span><input type="password" id="old" autocomplete="current-password" required></label>
+    <label class="field"><span>New Password</span><input type="password" id="next1" autocomplete="new-password" minlength="8" required></label>
+    <label class="field"><span>The Same Again</span><input type="password" id="next2" autocomplete="new-password" required></label><button>Change Password</button></form><p id="passSaid" class="said"></p></section></div>
+<div id="activity" hidden><div class="row"><button id="refresh">Refresh</button></div><pre id="log"></pre></div>
+</div></main><script src="/common.js"></script><script src="/app.js"></script></body></html>

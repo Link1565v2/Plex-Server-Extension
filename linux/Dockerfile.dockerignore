@@ -1,0 +1,9 @@
+# Only what the image is built from: nothing private can come along.
+*
+!LICENSE
+!src/*.cs
+!linux
+linux/bin
+linux/obj
+linux/tests
+!branding/stormkeeper-mark.svg
