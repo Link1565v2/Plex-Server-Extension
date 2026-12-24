@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The Linux version: the shared code in ..\src with its own Os, Plex, KeepAlive and StormAmp, and a web page instead of windows. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>StormKeeper</AssemblyName>
+    <RootNamespace>PlexBackupApp</RootNamespace>
+    <Product>StormKeeper</Product>
+    <Version>1.14.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <!-- (Stereo Sound and Restore are compiled but nothing starts them here yet, so their Windows calls are never reached) -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests\**" />
+    <Compile Include="..\src\Config.cs;..\src\Sqlite.cs;..\src\Backup.cs;..\src\Restore.cs;..\src\Playlists.cs;..\src\PlaylistRestore.cs;..\src\Runner.cs;..\src\Stereo.cs" LinkBase="shared" />
+    <EmbeddedResource Include="web\*" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\branding\stormkeeper-mark.svg" LogicalName="web/mark.svg" />
+    <PackageReference Include="SourceGear.sqlite3" Version="3.53.4" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StormKeeper Setup</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head><body>
+<header><img src="/mark.svg" alt=""><h1>StormKeeper Setup</h1><button id="close" hidden>Close Setup</button></header>
+<main>
+<section class="card" id="codeBox" hidden><h2>Enter the Code</h2><p class="quiet">It's where you started the setup, or in the log of its container.</p>
+  <form id="codeForm"><label class="field"><span>Code</span><input type="text" id="code" autocomplete="off" required></label><button class="main">Continue</button></form><p id="codeSaid" class="said"></p></section>
+<form id="steps" hidden>
+<section class="card"><h2>1. Plex</h2><p class="quiet">Plex's container is only looked at, never changed or restarted.</p><div id="found"></div><button type="button" id="again">Look Again</button><p id="foundSaid" class="said"></p>
+  <label class="field"><span>Plex's Address, as StormKeeper Reaches It</span><input type="text" id="plexUrl" required></label></section>
+<section class="card"><h2>2. Where Backups Go</h2><label class="field"><span>A Folder on This Machine</span><input type="text" id="backups" placeholder="/mnt/backups/plex" required></label>
+  <button type="button" id="browse" hidden>Browse…</button><div id="browser" hidden><p><b id="at"></b> <span id="free" class="quiet"></span></p><div class="folders" id="inside"></div><div class="row"><button type="button" id="use">Use This Folder</button></div></div><p id="browseSaid" class="said"></p>
+  <p class="quiet">Best on a different drive from Plex's own.</p></section>
+<section class="card"><h2>3. The Page</h2><div class="row"><label>Port <input type="number" id="port" min="1" max="65535" value="8770" required></label><label>Time Zone <input id="zone" list="zones" required></label><datalist id="zones"></datalist></div></section>
+<section class="card"><h2>4. Check and Finish</h2><div class="row"><button class="main" id="check">Check the Folders</button><button type="button" id="compose">Show a Compose File</button></div><div id="report"></div><p id="checkSaid" class="said"></p>
+  <button type="button" class="main" id="make" hidden>Set Up StormKeeper</button><p id="makeSaid" class="said"></p>
+  <div id="composeBox" hidden><p>Save this as <code>compose.yaml</code> and run <code>docker compose up -d</code> beside it, or paste it as a new stack or project.</p><pre id="composeText"></pre></div></section></form>
+<section class="card" id="done" hidden><h2>StormKeeper Is Running</h2><p>Open it and choose a password. <span id="codeLine">The code to enter is <b id="itsCode"></b>.</span></p><p><a id="open" target="_blank" rel="noopener">Open StormKeeper</a></p><p class="quiet">This setup has control of Docker while it's open, so close it now.</p><button class="main" id="close2">Close Setup</button></section>
+<section class="card" id="closed" hidden><h2>Setup Is Closed</h2><p>You can close this page.</p></section>
+</main><script src="/common.js"></script><script src="/setup.js"></script></body></html>

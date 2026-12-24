@@ -19,12 +19,14 @@ public static class Plex
         }
     }
 
-    public const string DatabasesPart = @"Plug-in Support\Databases";
+    public static readonly string DatabasesPart = Path.Combine("Plug-in Support", "Databases");
     public const string LibraryDb = "com.plexapp.plugins.library.db";
     /// <summary>The library itself (and its pictures): what matters in a backup. Plex makes the others (the TV guide, DLNA) afresh.</summary>
     public static bool IsLibrary(string file) => Path.GetFileName(file).StartsWith("com.plexapp.plugins.library.", StringComparison.OrdinalIgnoreCase);
     public static string Databases => Path.Combine(DataFolder, DatabasesPart);
     public static bool Found => File.Exists(Path.Combine(Databases, LibraryDb));
+    /// <summary>Why it can't be backed up as things are, or null.</summary>
+    public static string WhyNot => Found ? null : $"Plex's library database isn't in {Databases}.";
 
     public static string Exe
     {
@@ -192,6 +194,9 @@ public static class Plex
         }
         return (p.ExitCode, (o.Result + err.Result).Trim());
     }
+
+    /// <summary>What a backup keeps of Plex besides its databases or data folder: its settings in the registry.</summary>
+    public static void SaveSettings(string backup) => ExportRegistry(Path.Combine(backup, Backups.RegFile));
 
     public static void ExportRegistry(string file)
     {
