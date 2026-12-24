@@ -8,7 +8,7 @@ namespace PlexBackupApp;
 /// the page first on the network can't take it. The password is kept only as a salted hash, and so is each sign-in.</summary>
 public class SignIn
 {
-    public const string FileName = "sign-in.json", Cookie = "stormkeeper";
+    public const string FileName = "sign-in.json";
     const int Rounds = 600_000, Days = 30;
 
     public class Kept { public string Salt { get; set; } public string Hash { get; set; } public List<Session> Sessions { get; set; } = new(); }
@@ -16,6 +16,8 @@ public class SignIn
 
     readonly object gate = new();
     readonly bool keep;
+    /// <summary>A browser gives an address's cookies to every port on it, so the setup has one of its own.</summary>
+    public string Cookie => keep ? "stormkeeper" : "stormkeeper-setup";
     readonly Kept kept;
     readonly Dictionary<IPAddress, (int tries, DateTime until)> wrong = new();
     /// <summary>What's asked for first, or null once there's a password.</summary>

@@ -41,6 +41,7 @@ public static class Os
         // (the container's own disk goes when the container does, which is at every update)
         if (InContainer && Mounts.Of(folder)?.Top == "/")
             return $"{folder} is inside StormKeeper's own container, so backups there would be lost at its next update. Use a folder that's shared with the container, such as /backups.";
+        if ((Path.GetFullPath(folder) + "/").StartsWith(Path.GetFullPath(Env.Data).TrimEnd('/') + "/", Names)) return $"{folder} is where StormKeeper keeps its own settings. Use another folder, such as /backups.";
         return Marker.WhyNot(folder);
     }
 
@@ -54,6 +55,13 @@ public static class Os
         var b = new byte[256];
         // (one that's gone, or a link to nothing, is left for the copying to count)
         return statx(-100, System.Text.Encoding.UTF8.GetBytes(file + "\0"), 0, 1, b) != 0 || (BitConverter.ToUInt16(b, 28) & 0xF000) == 0x8000;
+    }
+
+    /// <summary>Who may read a copy: whoever may read the file (Plex's settings, with its sign-in, are only for their owner).</summary>
+    public static void SameAccess(string from, string to)
+    {
+        // (some shares have no such permissions to set)
+        try { File.SetUnixFileMode(to, File.GetUnixFileMode(from)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>As Sqlite.Snapshot, and also where that can't work: SQLite needs its -shm file beside a database, which goes

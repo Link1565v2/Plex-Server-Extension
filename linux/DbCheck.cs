@@ -59,13 +59,18 @@ public static class DbCheck
     /// <summary>Null: sound. "?" first: it couldn't be checked. Otherwise what's wrong.</summary>
     public static string Fault(string file, CancellationToken ct)
     {
-        List<string> said;
-        try { said = Ask(file, "PRAGMA quick_check(20);", ct); }
+        var said = new List<string>();
+        // (one table after another, with its indexes. Asked for all at once, it also tries Plex's search tables, which cut
+        // words up in a way ordinary SQLite can't, and ends there. What those keep is in ordinary tables, looked at too)
+        try
+        {
+            foreach (var t in Ask(file, "SELECT name FROM sqlite_master WHERE type='table' AND rootpage>0;", ct))
+                said.AddRange(Ask(file, $"PRAGMA quick_check(\"{t.Replace("\"", "\"\"")}\");", ct));
+        }
         // (damaged badly enough that it can't be read at all is a fault too)
         catch (BackupException e) { return e.Message.Contains("malformed") || e.Message.Contains("not a database") ? e.Message : "?" + e.Message; }
         finally { foreach (var x in new[] { "-wal", "-shm" }) try { File.Delete(file + x); } catch (IOException) { } }
-        // (Plex's search tables cut words up in a way ordinary SQLite can't, so it can't look inside those)
-        var bad = said.SelectMany(s => s.Split('\n')).Where(s => s != "ok" && !s.Contains("unknown tokenizer")).ToList();
+        var bad = said.SelectMany(s => s.Split('\n')).Where(s => s != "ok").ToList();
         return bad.Count == 0 ? null : string.Join("; ", bad.Take(3));
     }
 

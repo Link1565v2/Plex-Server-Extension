@@ -31,5 +31,8 @@ public static class Os
     /// <summary>A file that can be copied (Linux has other things among them).</summary>
     public static bool Ordinary(string file) => true;
 
+    /// <summary>Who may read a copy: on Windows, whoever its folder says.</summary>
+    public static void SameAccess(string from, string to) { }
+
     public static void CopyDatabase(string from, string to, Action<long> copied, CancellationToken ct) => Sqlite.Snapshot(from, to, copied, ct);
 }

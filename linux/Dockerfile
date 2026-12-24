@@ -15,7 +15,7 @@ RUN test -d /usr/share/zoneinfo/Europe && command -v setpriv
 COPY --from=build /app /app
 COPY linux/start.sh /start.sh
 COPY LICENSE /app/
-RUN chmod 755 /start.sh
+RUN chmod 755 /start.sh /app/StormKeeper
 ENV STORMKEEPER_CONTAINER=1
 EXPOSE 8770
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s CMD ["/app/StormKeeper", "health"]

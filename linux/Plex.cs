@@ -16,17 +16,33 @@ public static class Plex
     };
 
     public static readonly string DatabasesPart = Path.Combine("Plug-in Support", "Databases");
-    public const string LibraryDb = "com.plexapp.plugins.library.db", PreferencesFile = "Preferences.xml";
+    public const string LibraryDb = "com.plexapp.plugins.library.db", PreferencesFile = "Preferences.xml", PreferencesToo = "Preferences.json";
     public static string DataFolder => Env.PlexData ?? Places.FirstOrDefault(p => File.Exists(Path.Combine(p, DatabasesPart, LibraryDb))) ?? Places[0];
     public static bool IsLibrary(string file) => Path.GetFileName(file).StartsWith("com.plexapp.plugins.library.", StringComparison.OrdinalIgnoreCase);
     public static string Databases => Path.Combine(DataFolder, DatabasesPart);
     public static bool Found => File.Exists(Path.Combine(Databases, LibraryDb));
 
+    /// <summary>One of Plex's settings, or null when it hasn't that one. Newer Plexes keep them in a second file too.</summary>
     static string Preference(string name)
     {
-        try { return XDocument.Load(Path.Combine(DataFolder, PreferencesFile)).Root?.Attribute(name)?.Value; }
-        catch (UnauthorizedAccessException) { throw new BackupException(NotMine); }
-        catch (Exception e) when (e is IOException or XmlException) { return null; }
+        for (int go = 1; ; go++)
+        {
+            try
+            {
+                string xml = Path.Combine(DataFolder, PreferencesFile), json = Path.Combine(DataFolder, PreferencesToo);
+                if (File.Exists(xml)) return XDocument.Load(xml).Root?.Attribute(name)?.Value;
+                if (!File.Exists(json)) return null;
+                using var doc = JsonDocument.Parse(File.ReadAllText(json));
+                return doc.RootElement.TryGetProperty(name, out var v) ? v.ToString() : null;
+            }
+            catch (UnauthorizedAccessException) { throw new BackupException(NotMine); }
+            // (Plex may be writing it this moment)
+            catch (Exception e) when (e is IOException or XmlException or JsonException)
+            {
+                if (go == 3) throw new BackupException("Plex's settings file couldn't be read: " + e.Message);
+                Thread.Sleep(300);
+            }
+        }
     }
 
     const string NotMine = "StormKeeper isn't allowed to read Plex's files. Set PUID and PGID to the user and group Plex runs as, and start StormKeeper again.";
@@ -61,9 +77,9 @@ public static class Plex
             catch (UnauthorizedAccessException) { return NotMine; }
             catch (IOException) { }
             if (!Found) return $"Plex's library database isn't in {Databases}. Is Plex's folder shared with StormKeeper's container?";
-            string mine, running;
-            try { mine = Preference("ProcessedMachineIdentifier"); } catch (BackupException e) { return e.Message; }
-            running = Identity();
+            string mine = null, running = Identity();
+            try { mine = Preference("ProcessedMachineIdentifier"); }
+            catch (BackupException e) { if (e.Message == NotMine) return NotMine; }     // (otherwise the check below does alone)
             if (string.IsNullOrEmpty(running)) return null;
             const string old = "Set StormKeeper's container up again so it sees Plex's folder as it is now.";
             if (!string.IsNullOrEmpty(mine) && mine != running) return $"The Plex that's running isn't the one whose folder StormKeeper can see. {old}";
@@ -80,15 +96,20 @@ public static class Plex
     /// <summary>What a backup keeps of Plex besides its databases or data folder. It holds Plex's sign-in, so only its owner can read it.</summary>
     public static void SaveSettings(string backup)
     {
-        string to = Path.Combine(backup, PreferencesFile);
-        try
+        int saved = 0;
+        foreach (string name in new[] { PreferencesFile, PreferencesToo })
         {
-            File.Copy(Path.Combine(DataFolder, PreferencesFile), to, true);
-            File.SetUnixFileMode(to, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            string from = Path.Combine(DataFolder, name), to = Path.Combine(backup, name);
+            if (!File.Exists(from)) continue;
+            try { File.Copy(from, to, true); saved++; }
+            // (some shares have no permissions to copy with it: it's there, and that's what matters)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (File.Exists(to) && new FileInfo(to).Length == new FileInfo(from).Length) saved++;
+                else throw new BackupException("Plex's settings couldn't be saved: " + e.Message);
+            }
         }
-        // (some shares have no such permissions to set)
-        catch (Exception) when (File.Exists(to) && new FileInfo(to).Length > 0) { }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new BackupException("Plex's settings couldn't be saved: " + e.Message); }
+        if (saved == 0) throw new BackupException($"Plex's settings couldn't be saved: {PreferencesFile} isn't there.");
     }
 
     public static string CheckDatabase(string file, CancellationToken ct) => DbCheck.Fault(file, ct);

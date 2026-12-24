@@ -220,6 +220,7 @@ public static class Files
                     }
                 }
                 File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
+                Os.SameAccess(from, to);
                 if (new FileInfo(to).Length != added) throw new IOException("the copy isn't the same size");
                 length = added;
                 return true;

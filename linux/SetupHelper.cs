@@ -9,7 +9,10 @@ namespace PlexBackupApp;
 /// only looked at. Whoever would rather not share the socket gets the same as a Compose file.</summary>
 public static class SetupHelper
 {
-    const string Name = "stormkeeper", Label = "stormkeeper.made-by-setup", Kept = "stormkeeper-data", Before = "stormkeeper-before";
+    const string Label = "stormkeeper.made-by-setup";
+    static string V(string name, string otherwise) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } s ? s : otherwise;
+    // (its container's name, and the address it listens on: 127.0.0.1 for only this machine, behind a reverse proxy say)
+    static readonly string Name = V("STORMKEEPER_NAME", "stormkeeper"), Listen = V("STORMKEEPER_LISTEN", ""), Kept = Name + "-data", Before = Name + "-before";
     const string HostRoot = "/host";                    // the machine's own folders, for Browse, when they're shared too
 
     public record Plan(string Plex, string Backups, int Port, string PlexUrl, string Zone);
@@ -51,19 +54,23 @@ public static class SetupHelper
     /// <summary>Docker's own temporary name for a volume nobody named: Plex's library in one doesn't outlive its container.</summary>
     static bool Unnamed(JsonNode plex) => plex["Mounts"].AsArray().Any(m => S(m["Destination"]) == "/config" && S(m["Type"]) == "volume" && Regex.IsMatch(S(m["Name"]), "^[0-9a-f]{64}$"));
 
-    /// <summary>Where Plex answers, as StormKeeper's container would reach it.</summary>
-    static string AddressOf(JsonNode plex)
+    /// <summary>Where Plex answers, as StormKeeper's container would reach it, and the network of Plex's it has to join for that, or null.</summary>
+    static (string url, string join) Reach(Docker docker, JsonNode plex)
     {
-        string mode = S(plex["HostConfig"]?["NetworkMode"]);
-        if (mode == "host") return "http://host.docker.internal:32400";
-        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port) return "http://host.docker.internal:" + port;
-        // (an address of its own on the network)
+        const string host = "http://host.docker.internal:";
+        if (S(plex["HostConfig"]?["NetworkMode"]) == "host") return (host + "32400", null);
+        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port && S(p[0]["HostIp"]) is "" or "0.0.0.0" or "::") return (host + port, null);
         foreach (var n in plex["NetworkSettings"]?["Networks"]?.AsObject() ?? new JsonObject())
-            if (S(n.Value?["IPAddress"]) is { Length: > 0 } ip) return $"http://{ip}:32400";
-        return "http://host.docker.internal:32400";
+        {
+            // (on a network somebody made, containers find each other by name. Not one that gives each its own place on the
+            // real network: joining that takes an address there, and it can be reached without)
+            if (n.Key is not ("bridge" or "host" or "none") && S(docker.Network(n.Key)?["Driver"]) == "bridge") return ($"http://{S(plex["Name"]).TrimStart('/')}:32400", n.Key);
+            if (S(n.Value?["IPAddress"]) is { Length: > 0 } ip) return ($"http://{ip}:32400", null);
+        }
+        return (host + "32400", null);
     }
 
-    static Docker Open() => new();
+    static string Join(Docker docker, Plan p) => docker.Look(p.Plex) is JsonNode plex && Reach(docker, plex) is var (url, join) && url == p.PlexUrl ? join : null;
 
     /// <summary>The image this helper is running from, which StormKeeper's container uses too.</summary>
     static string Image(Docker docker)
@@ -89,7 +96,7 @@ public static class SetupHelper
         var mounts = new JsonArray
         {
             // (one that isn't there is an error, rather than a new empty folder made by Docker)
-            new JsonObject { ["Type"] = "bind", ["Source"] = p.Backups, ["Target"] = "/backups", ["BindOptions"] = new JsonObject { ["Propagation"] = "rslave" } }
+            new JsonObject { ["Type"] = "bind", ["Source"] = p.Backups, ["Target"] = "/backups" }
         };
         if (!trial) mounts.Add(new JsonObject { ["Type"] = "volume", ["Source"] = Kept, ["Target"] = "/stormkeeper" });
         var c = new JsonObject
@@ -102,7 +109,7 @@ public static class SetupHelper
         else
         {
             c["ExposedPorts"] = new JsonObject { ["8770/tcp"] = new JsonObject() };
-            h["PortBindings"] = new JsonObject { ["8770/tcp"] = new JsonArray(new JsonObject { ["HostPort"] = p.Port.ToString() }) };
+            h["PortBindings"] = new JsonObject { ["8770/tcp"] = new JsonArray(new JsonObject { ["HostIp"] = Listen, ["HostPort"] = p.Port.ToString() }) };
             h["RestartPolicy"] = new JsonObject { ["Name"] = "unless-stopped" };
         }
         return c;
@@ -111,9 +118,10 @@ public static class SetupHelper
     public static Report Try(Docker docker, Plan p)
     {
         Right(p);
-        string id = docker.Create($"stormkeeper-trial-{Guid.NewGuid():N}"[..28], Container(p, Image(docker), true));
+        string id = docker.Create($"{Name}-trial-{Guid.NewGuid().ToString("N")[..8]}", Container(p, Image(docker), true));
         try
         {
+            if (Join(docker, p) is string net) docker.Connect(net, id);
             docker.Start(id);
             docker.Wait(id);
             string said = docker.Said(id);
@@ -142,6 +150,7 @@ public static class SetupHelper
         try
         {
             string id = docker.Create(Name, Container(p, image, false));
+            if (Join(docker, p) is string net) docker.Connect(net, id);
             docker.Start(id);
             Thread.Sleep(4000);
             if (docker.Look(id)?["State"] is not JsonNode now || now["Running"]?.GetValue<bool>() != true || now["Restarting"]?.GetValue<bool>() == true) throw new BackupException("StormKeeper's container didn't stay up.");
@@ -157,9 +166,11 @@ public static class SetupHelper
 
     static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "$$") + "\"";
 
-    public static string Compose(Plan p, string image)
+    public static string Compose(Plan p, string image, string join)
     {
         Right(p);
+        string mine = join == null ? "" : $"\n    # (Plex's own network too, to reach it by name)\n    networks:\n      default:\n      plex:";
+        string networks = join == null ? "" : $"\nnetworks:\n  plex:\n    external: true\n    name: {Q(join)}";
         return $"""
             services:
               stormkeeper:
@@ -170,9 +181,9 @@ public static class SetupHelper
                   TZ: {Q(p.Zone)}
                   PLEX_URL: {Q(p.PlexUrl)}
                 ports:
-                  - "{p.Port}:8770"
+                  - {Q((Listen == "" ? "" : Listen + ":") + p.Port + ":8770")}
                 extra_hosts:
-                  - "host.docker.internal:host-gateway"
+                  - "host.docker.internal:host-gateway"{mine}
                 # Plex's own folders, at the same places, to read only
                 volumes_from:
                   - {Q($"container:{p.Plex}:ro")}
@@ -183,10 +194,9 @@ public static class SetupHelper
                     target: /backups
                     bind:
                       create_host_path: false
-                      propagation: rslave
             volumes:
               {Kept}:
-                name: {Kept}
+                name: {Kept}{networks}
 
             """;
     }
@@ -194,7 +204,7 @@ public static class SetupHelper
     // ------------------------------------------------------------ the page
     public static int Run(int port)
     {
-        using var docker = Open();
+        using var docker = new Docker();
         try { docker.All(); }
         catch (BackupException e) { Console.WriteLine(e.Message); return 1; }
         var door = new SignIn(false);
@@ -207,7 +217,7 @@ public static class SetupHelper
             return new
             {
                 zone = Environment.GetEnvironmentVariable("TZ") is { Length: > 0 } z ? z : null, browse = Directory.Exists(HostRoot), again = docker.Look(Name) != null,
-                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, url = AddressOf(c), unnamed = Unnamed(c) }; })
+                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c) }; })
             };
         });
         app.MapPost("/api/folders", (At at) =>
@@ -223,7 +233,7 @@ public static class SetupHelper
             return Results.Ok(new { path, inside, free = space.total > 0 ? Text.Size(space.free) + " free" : "" });
         });
         app.MapPost("/api/try", (Plan p) => { lock (gate) return Try(docker, p); });
-        app.MapPost("/api/compose", (Plan p) => new { text = Compose(p, Image(docker)) });
+        app.MapPost("/api/compose", (Plan p) => new { text = Compose(p, Image(docker), Join(docker, p)) });
         app.MapPost("/api/make", (Plan p) =>
         {
             lock (gate) Make(docker, p);
@@ -239,7 +249,7 @@ public static class SetupHelper
             return new { port = p.Port, code };
         });
         app.MapPost("/api/close", () => { _ = Task.Run(async () => { await Task.Delay(500); app.Lifetime.StopApplication(); }); });
-        Web.SayCode(door.Code, port, "StormKeeper's setup is ready. It has control of Docker while it's open, so close it when you're done.");
+        Web.SayCode(door.Code, "StormKeeper's setup is ready. It has control of Docker while it's open, so close it when you're done.");
         app.Run();
         return 0;
     }

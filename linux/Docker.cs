@@ -49,6 +49,8 @@ public class Docker : IDisposable
     public JsonArray All() => JsonNode.Parse(Do(HttpMethod.Get, "/containers/json?all=1")).AsArray();
     /// <summary>Null when there's no such container.</summary>
     public JsonNode Look(string name) => Send(HttpMethod.Get, $"/containers/{E(name)}/json") is (HttpStatusCode.OK, var s) ? JsonNode.Parse(s) : null;
+    public JsonNode Network(string name) => Send(HttpMethod.Get, $"/networks/{E(name)}") is (HttpStatusCode.OK, var s) ? JsonNode.Parse(s) : null;
+    public void Connect(string network, string id) => Do(HttpMethod.Post, $"/networks/{E(network)}/connect", new JsonObject { ["Container"] = id });
     public string Create(string name, JsonNode what) => JsonNode.Parse(Do(HttpMethod.Post, "/containers/create?name=" + E(name), what))["Id"].GetValue<string>();
     public void Start(string id) => Do(HttpMethod.Post, $"/containers/{E(id)}/start");
     public void Stop(string id) => Do(HttpMethod.Post, $"/containers/{E(id)}/stop?t=20");

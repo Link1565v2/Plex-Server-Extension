@@ -37,7 +37,7 @@ public static class Web
             {
                 // (only the page's own script can add this: another site's would have to ask first, and is never told yes)
                 if (c.Request.Method != "GET" && c.Request.Headers["X-StormKeeper"] != "1") { c.Response.StatusCode = 403; return; }
-                if (path is not ("/api/door" or "/api/first" or "/api/enter") && !door.Has(c.Request.Cookies[SignIn.Cookie])) { c.Response.StatusCode = 401; return; }
+                if (path is not ("/api/door" or "/api/first" or "/api/enter") && !door.Has(c.Request.Cookies[door.Cookie])) { c.Response.StatusCode = 401; return; }
             }
             try { await next(); }
             catch (Exception e) when (!c.Response.HasStarted && e is BackupException or IOException or UnauthorizedAccessException)
@@ -53,27 +53,27 @@ public static class Web
             app.MapGet(at, () => Results.Bytes(bytes, type + (type[0] == 't' ? "; charset=utf-8" : "")));
         }
         app.MapGet("/health", () => "ok");
-        app.MapGet("/api/door", (HttpContext c) => new { chosen = door.Chosen, inside = door.Has(c.Request.Cookies[SignIn.Cookie]), version = Program.Version });
-        app.MapPost("/api/first", (HttpContext c, Pass p) => { string no = door.First(Who(c), p.Code, p.Password, out var t); return In(c, no, t); });
-        app.MapPost("/api/enter", (HttpContext c, Pass p) => { string no = door.Enter(Who(c), p.Password, out var t); return In(c, no, t); });
-        app.MapPost("/api/leave", (HttpContext c) => { door.Leave(c.Request.Cookies[SignIn.Cookie]); c.Response.Cookies.Delete(SignIn.Cookie); });
+        app.MapGet("/api/door", (HttpContext c) => new { chosen = door.Chosen, inside = door.Has(c.Request.Cookies[door.Cookie]), version = Program.Version });
+        app.MapPost("/api/first", (HttpContext c, Pass p) => { string no = door.First(Who(c), p.Code, p.Password, out var t); return In(door, c, no, t); });
+        app.MapPost("/api/enter", (HttpContext c, Pass p) => { string no = door.Enter(Who(c), p.Password, out var t); return In(door, c, no, t); });
+        app.MapPost("/api/leave", (HttpContext c) => { door.Leave(c.Request.Cookies[door.Cookie]); c.Response.Cookies.Delete(door.Cookie); });
         return app;
     }
 
     static IPAddress Who(HttpContext c) => c.Connection.RemoteIpAddress ?? IPAddress.None;
 
-    static IResult In(HttpContext c, string no, string token)
+    static IResult In(SignIn door, HttpContext c, string no, string token)
     {
         if (no != null) return No(no);
-        c.Response.Cookies.Append(SignIn.Cookie, token, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(30), Path = "/" });
+        c.Response.Cookies.Append(door.Cookie, token, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(30), Path = "/" });
         return Results.Ok(new { });
     }
 
     public static IResult No(string error) => Results.Json(new { error }, statusCode: 400);
 
-    public static void SayCode(string code, int port, string what)
+    public static void SayCode(string code, string what)
     {
-        Console.WriteLine($"\n  ------------------------------------------------------------\n  {what}\n  Open http://<this server's address>:{port} and enter the code:  {code}\n  ------------------------------------------------------------\n");
+        Console.WriteLine($"\n  ------------------------------------------------------------\n  {what}\n  Open http://<this server's address>:<the port you gave it> and enter the code:  {code}\n  ------------------------------------------------------------\n");
     }
 
     static string CleanUrl(string url)
@@ -108,7 +108,7 @@ public static class Web
         }
 
         var app = Make(port, door, "app");
-        app.MapPost("/api/password", (HttpContext c, Pass p) => { string no = door.Change(Who(c), p.Old, p.Password, out var t); return In(c, no, t); });
+        app.MapPost("/api/password", (HttpContext c, Pass p) => { string no = door.Change(Who(c), p.Old, p.Password, out var t); return In(door, c, no, t); });
 
         app.MapGet("/api/status", () =>
         {
@@ -197,7 +197,7 @@ public static class Web
 
         Log.Write($"StormKeeper {Program.Version} started");
         if (Os.InContainer && Mounts.Of(Env.Data)?.Top == "/") Log.Write($"Warning: {Env.Data} isn't shared or kept in a volume, so the settings and password are lost when this container is made again.");
-        if (!door.Chosen) SayCode(door.Code, port, "Welcome to StormKeeper. It needs a password before it can be used.");
+        if (!door.Chosen) SayCode(door.Code, "Welcome to StormKeeper. It needs a password before it can be used.");
         runner.ClearUp();
         Look();
         using var clock = new Timer(_ => { try { runner.Tick(DateTime.Now); } catch (Exception e) { Log.Write("The schedule: " + e.Message); } }, null, 10_000, 10_000);
