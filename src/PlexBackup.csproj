@@ -9,7 +9,7 @@
     <RootNamespace>PlexBackupApp</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>StormKeeper</Product>
-    <Version>1.14.0</Version>
+    <Version>1.15.0</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
