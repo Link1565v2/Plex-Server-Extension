@@ -96,7 +96,8 @@ Off until it's turned on.
 - **Keep Plex Running** (off until you tick it, in Settings or the tray's menu), the same as StormAmp's: checks every 30
   seconds and starts Plex Media Server if it's been missing twice in a row. It leaves Plex's own updates alone, waits 5
   minutes between tries, and never starts Plex while a backup or restore has it stopped. It only works while you're signed
-  in to Windows. Where StormAmp's service is doing it, that one does and this one stands back.
+  in to Windows, and gives Plex's own start two minutes to go first. It never starts a second Plex beside one that's
+  running anywhere else on the PC. Where StormAmp is doing it (its tray icon or its service), this one stands back.
 - **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
 - **Uninstalling** leaves your backups, the settings folder, any kept originals (`StormKeeper Originals` on
   each media drive, or `Plex Server Extension Originals` for ones kept before 1.13.0) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.

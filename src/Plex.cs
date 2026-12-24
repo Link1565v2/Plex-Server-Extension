@@ -143,7 +143,9 @@ public static class Plex
     {
         string exe = Exe;
         // (never said to be stopped when it can't be told that it is)
-        if (exe == null) { if (RunsOutOfReach()) throw new BackupException(OutOfReach); return; }
+        // (and looked at first, so the copy that can be stopped isn't, for nothing)
+        if (RunsOutOfReach()) throw new BackupException(OutOfReach);
+        if (exe == null) return;
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
             if (string.Equals(PathOf(p.Id), exe, StringComparison.OrdinalIgnoreCase)) Tool("taskkill.exe", "/PID", p.Id.ToString());
         var until = DateTime.Now.AddSeconds(20);
@@ -159,10 +161,12 @@ public static class Plex
         if (RunsOutOfReach()) throw new BackupException(OutOfReach);
     }
 
+    /// <summary>Not beside one that's running anywhere, out of reach included: two at once share one library.</summary>
     public static void Start()
     {
         string exe = Exe;
         if (exe == null || !File.Exists(exe) || IsRunning) return;
+        if (RunsOutOfReach()) { Log.Write("Plex Media Server wasn't started: it's already running, as a service or as another Windows user"); return; }
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose();
         Log.Write("Started Plex Media Server");
     }
@@ -240,7 +244,7 @@ public static class PlexStopped
         End();
         try
         {
-            if (Plex.IsRunning) return;
+            if (Plex.MayBeRunning) return;
             Plex.Start();
             Log.Write("Plex had been stopped for a backup that was cut short, so it's been started again");
         }
