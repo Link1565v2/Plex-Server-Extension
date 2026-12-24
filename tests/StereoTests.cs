@@ -138,6 +138,25 @@ static partial class Tests
         Check("English stereo after English surround: put first", got == "done, eng2* jpn2 eng6", got);
         Check("...and once is enough", Why(behind).StartsWith("skipped"));
 
+        // ---- several English dubs: the first stays the one that plays
+        void Dubs(string what, string want, params (string lang, int ch, string title)[] tracks)
+        {
+            var m = new Stereo.Media { Tracks = tracks.Select((t, i) => new Stereo.Track { Kind = "audio", Language = t.lang, Channels = t.ch, Title = t.title, Default = i == 0 }).Prepend(new Stereo.Track { Kind = "video" }).ToList() };
+            var (plan, not) = Stereo.Think(m, s);
+            string is_ = plan == null ? not : string.Join(" ", plan.Tracks.Select(t => $"{t.from}{(t.made ? "new" : "")}{(t.mark ? "*" : "")}"));
+            Check("dubs: " + what, is_ == want, is_);
+        }
+        var jp = ("jpn", 2, "2018 2.0 Toei Remaster Blu-Ray [Team-Mirolo]");
+        var kikuchi = ("eng", 6, "2008 5.1 FUNi Remastered Dub (Kikuchi Score) [Deli]");
+        Dubs("another in stereo isn't put before the first, which gets a new track", "1new* 0 1 2 3", jp, kikuchi, ("eng", 2, "1998 2.0 Pioneer/Ocean Dub LD [ZeroCool/ergiman]"), ("eng", 2, "1999 2.0 Speedy Dub [iKaos]"));
+        Dubs("the same one with other music is another", "1new* 0 1 2", jp, kikuchi, ("eng", 2, "2008 2.0 FUNi Remastered Dub (Kelly/Baylor/Akin Score) [iKaos]"));
+        Dubs("the first one's own stereo track is put first", "3* 0 1 2", jp, ("eng", 6, "2002 5.1 FUNi Original Dub [JySzE]"), ("eng", 2, "2001 2.0 Speedy Dub [iKaos]"), ("eng", 2, "2002 2.0 FUNi Original Dub [ZeroCool]"));
+        Dubs("the first already plays: it gets one", "0new* 0 1 2", kikuchi, jp, ("eng", 2, "2001 2.0 Speedy Dub [iKaos]"));
+        Dubs("...and once is enough", "It already has the stereo track", ("eng", 2, Stereo.TrackTitle), kikuchi, jp, ("eng", 2, "2001 2.0 Speedy Dub [iKaos]"));
+        Dubs("the first is in stereo: left alone", "Its sound is already stereo", jp, ("eng", 2, "1999 2.0 FUNi DVD Original Dub [Krycek7o2]"), ("eng", 2, "2001 2.0 Speedy Dub [iKaos]"));
+        Dubs("titles that don't name dubs: as ever", "2* 0 1", jp, ("eng", 6, "Surround"), ("eng", 2, "Stereo"));
+        Dubs("only one of them's named as a dub: as ever", "2* 0 1", jp, ("eng", 6, "English Dub 5.1"), ("eng", 2, "Stereo"));
+
         // ---- subtitles
         string srt = Path.Combine(dir, "words.srt");
         File.WriteAllText(srt, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");

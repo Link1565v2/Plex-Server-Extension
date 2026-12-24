@@ -39,6 +39,8 @@ Off until it's turned on.
 - **English first** (can be turned off): in the files it does, English is put first and is the one that plays by default.
   Files where English already would play aren't touched just for that, unless the second tick says so: Plex picks the first
   English track by itself when the account's language is English.
+- **Several English dubs** (going by the tracks' titles): the first one stays the one that plays, and the new track is made
+  from it. Another dub isn't put before it for being in stereo.
 - **Subtitles** are marked to match (in MKVs): with English sound, only the forced, or signs and songs, ones come on, else
   none; with no English sound, the full English ones. All of them stay in the file.
 - **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and

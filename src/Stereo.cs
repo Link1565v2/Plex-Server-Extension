@@ -216,6 +216,16 @@ public static class Stereo
         return m;
     }
 
+    /// <summary>Which dub a track's title says it is, without who made it, its channels or its codec: "2002 5.1 FUNi Original
+    /// Dub [JySzE]" and "2002 2.0 FUNi Original Dub [ZeroCool]" are the same one. Empty when it doesn't say.</summary>
+    static string DubOf(Track t)
+    {
+        const System.Text.RegularExpressions.RegexOptions Any = System.Text.RegularExpressions.RegexOptions.IgnoreCase;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(t.Title, @"\bdub(bed)?\b", Any)) return "";
+        string name = System.Text.RegularExpressions.Regex.Replace(t.Title, @"\[[^\]]*\]|\b[1-7]\.[01]\b|\b(e?-?ac-?3|flac|aac|opus|dts(-hd)?|truehd|l?pcm|mono|stereo|surround)\b", " ", Any);
+        return System.Text.RegularExpressions.Regex.Replace(name, @"[^\w()]+", " ").Trim().ToLowerInvariant();
+    }
+
     static bool English(Track t) => t.Language.Split('-')[0].ToLowerInvariant() is "en" or "eng";
 
     /// <summary>The new file's audio tracks, in order: which of the original's each is, whether it's a new one made from it,
@@ -240,7 +250,9 @@ public static class Stereo
     /// for English, when the file has it only in surround. With English chosen to play first, it's put first and is the only
     /// one marked to play by default, in any file that has it; else the language that plays first stays as it is.
     /// (Plex, choosing tracks by the account's language, plays the first English one whatever's marked: seen in the whole of a
-    /// library of 25,000. So one in surround before one in stereo is what it plays.)</summary>
+    /// library of 25,000. So one in surround before one in stereo is what it plays.)
+    /// Where the English tracks are different dubs, by their titles, the first stays the one that plays: another dub that's in
+    /// stereo isn't put before it, and the new track's made from the first.</summary>
     public static (Plan plan, string whyNot) Think(Media m, StereoSettings s)
     {
         var audio = m.Of("audio");
@@ -251,7 +263,8 @@ public static class Stereo
         if (talk.Count == 0) talk = audio;
         var now = talk.FirstOrDefault(a => a.Default) ?? talk[0];
         var eng = talk.Where(English).ToList();
-        var stereo = eng.Where(a => a.Channels <= 2).OrderByDescending(Ours).ThenByDescending(a => a.Default).FirstOrDefault();
+        bool dubs = eng.Where(a => !Ours(a)).Select(DubOf).Where(d => d != "").Distinct().Count() > 1;
+        var stereo = eng.Where(a => a.Channels <= 2 && (!dubs || Ours(a) || DubOf(a) == DubOf(eng[0]))).OrderByDescending(Ours).ThenByDescending(a => a.Default).FirstOrDefault();
         // (a track that doesn't say its language may well be English, so nothing's put before it)
         bool had = audio.Any(Ours);
         bool behind = s.English && stereo != null && eng[0].Channels > 2 && now.Language != "" && !(English(now) && now.Channels > 2);
