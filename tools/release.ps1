@@ -19,7 +19,7 @@ function Skip($why) { Write-Host "No GitHub release: $why"; exit 0 }
 function Invoke-Git { $ErrorActionPreference = 'Continue'; $o = & git -C $root @args 2>&1; if ($LASTEXITCODE) { throw "git $args failed: $o" }; $o }
 
 function Get-Source {
-    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss tools/ffmpeg.json) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
+    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss tools/ffmpeg.json tools/dotnet.iss) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
     $all = foreach ($f in $files) { "$f " + (Get-FileHash -LiteralPath (Join-Path $root $f) -Algorithm SHA256).Hash }
     (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($all -join "`n"))) -Algorithm SHA256).Hash
 }
@@ -65,7 +65,7 @@ $notes = @"
 $($changes -join "`n")
 
 ### Install
-Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed) and updates an installed copy in place, keeping its settings. It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). [FFmpeg](https://ffmpeg.org) $($ff.version), for Stereo Sound, is inside.
+Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed for StormKeeper itself) and updates an installed copy in place, keeping its settings. It needs Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64): if that's missing, the setup offers to download and install it, and Windows asks for permission. [FFmpeg](https://ffmpeg.org) $($ff.version), for Stereo Sound, is inside.
 
 SHA-256: ``$hash``
 
