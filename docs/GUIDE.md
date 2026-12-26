@@ -107,8 +107,15 @@ Off until it's turned on.
 - **Starting with Windows** is a tick box in the setup, and in Settings afterwards.
 - **Uninstalling** leaves your backups, the settings folder, any kept originals (`StormKeeper Originals` on
   each media drive, or `Plex Server Extension Originals` for ones kept before 1.13.0) and any `....before-restore-<date>` folders beside Plex's data. Delete those yourself if you don't want them.
-- **It needs the .NET 10 Desktop Runtime (x64)** from Microsoft. The setup looks for it first; without it, it changes
-  nothing and offers the download page.
+- <a name="dotnet"></a>**It needs the .NET 10 Desktop Runtime (x64)** from Microsoft. If this PC doesn't have it, the setup has one more tick box, already
+  ticked: it downloads it from Microsoft's own site (60 MB), checks it's exactly the file expected, and installs it. That's
+  for everyone on the PC, so Windows asks for permission; StormKeeper itself never needs that. Any 10.0 version will do, and one that's there is left alone.
+  - Untick it to [install it yourself](https://dotnet.microsoft.com/download/dotnet/10.0) (the .NET **Desktop** Runtime, x64), then carry on.
+  - If it can't be had (you're offline, the download is blocked, or permission isn't given), the setup says why, changes nothing of
+    StormKeeper's, and lets you try again.
+  - A setup run silently never downloads it or asks: without it, it stops with exit code 1 and changes nothing.
+  - Windows Update keeps it up to date if "Receive updates for other Microsoft products" is on (Windows Update, Advanced options).
+    Uninstalling StormKeeper leaves it, as other programs may use it.
 - **Updating** is done by the app itself, or by hand: see [Updates](#updates).
 - **Dark or light** follows Windows' own setting for apps, changing with it while it's open.
 - It runs while you're signed in to Windows. One missed while the computer was off or signed out runs when it's next on; one
@@ -135,6 +142,8 @@ by itself and opens it again after, unless it's busy (then it says so and offers
   while its setup runs with no windows, then goes on in the tray, with the same settings, folder and Start With Windows choice.
   The FFmpeg that comes with StormKeeper is updated with it (so the whole download is about 44 MB); a copy whose folder you've chosen yourself is
   never touched, and is still the one used.
+- **If a new version needs a newer .NET** than this PC has, updating by itself changes nothing and says so. Run that version's setup from
+  the [releases](https://github.com/Link1565v2/StormKeeper-Public/releases) yourself, and it offers to install it. The older .NET stays, so Roll Back… still works.
 - **If the new version doesn't start**, the one before is put back and says so, and Automatic leaves that version alone. **Roll Back…** goes back
   to the version before the last update whenever you like.
 - **Developer Mode** (off unless turned on, in the same window) is for people changing this app's own code, or running a fork of it. While
@@ -159,6 +168,9 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   not committed, or if the setup in `dist` wasn't built from the code as it is now, and `publish.ps1 -NoRelease` skips
   it. The release only shows once the setup and its signed list are on it. `-Beta` makes it a pre-release, for copies set to Beta (each
   needs a version number of its own).
+- The .NET Desktop Runtime the setup offers is the one in `tools\dotnet.iss`: its version, address and SHA-256. `publish.ps1` won't build a
+  release unless that's Microsoft's newest; `tools\dotnet_runtime.ps1 -Update` writes the newest there, once its SHA-512 and Microsoft's
+  signature are right. To move to a later .NET, change `DotNetMajor` there first, and `TargetFramework` in the project.
 - Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
   safe**: without it no installed copy would take another update. Without the key there's no release.
 - `tools\make_brand.ps1` draws the icon and everything in `branding`, to go with StormAmp's.
@@ -168,6 +180,8 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   the stand-in's files only, and keep any originals inside the test folder.
 - `Tests.exe <new empty folder> updates` runs just the update tests (a few seconds). `tests\update-for-real.ps1 -Work <new empty folder>`
   carries out real updates between test builds, a failed one and a Roll Back among them, apart from an installed copy.
+- `tests\dotnet-setup.ps1 -Work <new empty folder>` tries the setup with .NET there, missing and impossible to get, using a stand-in for
+  Microsoft's: nothing is installed for real, and its windows are never shown.
 - `PLEXBACKUP_DATA` and the other `PLEXBACKUP_*` variables (src\Config.cs) give a test copy of the app its own settings
   (and its own Start With Windows entry).
 

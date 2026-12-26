@@ -37,7 +37,8 @@ To put a backup back, pick it on the **Backups** tab and press **Restore…**.
 ## What it needs
 
 - 64-bit Windows 10 (version 1809 or later) or Windows 11, with Plex Media Server.
-- Microsoft's [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0). The setup tells you if it's missing.
+- Microsoft's [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0). If it's missing, the setup offers to
+  download it from Microsoft (60 MB) and install it, and Windows asks for permission.
 - You signed in to Windows, as that's when StormKeeper runs. A backup missed while you're away runs when you're next back.
 
 **On Linux?** There's an early version that makes backups only, for Plex installed or in Docker. It has no ready-made download yet, so

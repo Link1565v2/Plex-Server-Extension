@@ -124,7 +124,7 @@ public static class Handover
             {
                 int code;
                 using (held) code = Setup(job);
-                if (code != 0) why = $"its setup stopped ({code})";
+                if (code != 0) why = Needs() is string n ? $"it needs {n}, which isn't on this PC. Run its setup from GitHub yourself, as that can install it" : $"its setup stopped ({code})";
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { why = e.Message.TrimEnd('.'); }
@@ -163,6 +163,13 @@ public static class Handover
         if (!p.WaitForExit(15 * 60_000)) { p.Kill(true); p.WaitForExit(5000); return -1; }
         Say("The setup finished: " + p.ExitCode);
         return p.ExitCode;
+    }
+
+    /// <summary>What the setup said this PC hasn't got (setup.iss: a silent one never installs .NET, or asks), or null.</summary>
+    static string Needs()
+    {
+        try { return File.ReadLines(P("setup.log")).Select(l => l.IndexOf("Needs: ") is int i and >= 0 ? l[(i + 7)..].Trim() : null).FirstOrDefault(l => l != null); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Starts what's installed, in the tray, and waits for it to say it's up as this version, and stay up.</summary>

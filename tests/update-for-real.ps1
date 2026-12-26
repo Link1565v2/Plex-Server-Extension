@@ -24,22 +24,24 @@ function Look-Again { $s = State; $s.Failed = ''; $s.LastLook = '0001-01-01T00:0
 function Close-It { Check 'it closes when asked' ((Run-It $exe '--quit') -eq 0); [void](Until 10 { -not (Mine) }) }
 function Settled { Until 150 { -not (Test-Path "$u\result.json") -and -not (Get-Process StormKeeperUpdater -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Work\*" }) -and (Mine).Count -eq 1 } }
 
-# ---- three versions: one to start from, a good one, and one that won't start
+# ---- four versions: one to start from, a good one, one that won't start, and one for a .NET this PC hasn't got
 $stock = "$Work\build"
 New-Item -ItemType Directory "$stock\dist", "$Work\feed", $data | Out-Null
 Copy-Item "$root\src" "$stock\src" -Recurse -Exclude bin, obj
 Copy-Item "$root\setup.iss" $stock
+New-Item -ItemType Directory "$stock\tools" | Out-Null; Copy-Item "$root\tools\dotnet.iss" "$stock\tools"
 Copy-Item "$root\dist\matching" "$stock\dist\matching" -Recurse
 New-Item -ItemType Directory "$stock\dist\ffmpeg" | Out-Null
 'the same in all' | Set-Content "$stock\dist\ffmpeg\ffprobe.exe"        # (stand-ins: only where they end up matters here)
 $public = & "$root\tools\make_release_key.ps1" -To "$Work\key.pem" 6>$null | Select-Object -Last 1
 $built = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-foreach ($v in '90.0.1', '90.0.2', '90.0.3') {
+foreach ($v in '90.0.1', '90.0.2', '90.0.3', '90.0.4') {
     $built++
     dotnet publish "$stock\src\PlexBackup.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none "-p:Version=$v" "-p:BuiltAt=$built" -o "$stock\dist" --nologo -v q
     if ($LASTEXITCODE) { throw 'The build failed' }
     "from $v" | Set-Content "$stock\dist\ffmpeg\ffmpeg.exe"
     if ($v -eq '90.0.3') { Copy-Item "$env:SystemRoot\System32\where.exe" "$stock\dist\StormKeeper.exe" }     # (closes at once)
+    if ($v -eq '90.0.4') { (Get-Content "$stock\tools\dotnet.iss") -replace '(DotNetMajor )"\d+"', '$1"99"' | Set-Content "$stock\tools\dotnet.iss" }
     New-Item -ItemType Directory "$Work\feed\$v" | Out-Null
     & $iscc /Q "/DAppVersion=$v" "/DId={{$guid}" "/DIdKey={$guid}" "/DRunValue=$run" "/DOldRunValue=$run Old" "/DOlderRunValue=$run Older" '/DRunningMutex=PlexBackupTestRunning' "/O$Work\feed\$v" "$stock\setup.iss"
     if ($LASTEXITCODE) { throw 'The installer failed' }
@@ -98,7 +100,8 @@ try {
     Write-Host 'An update that isn''t the project''s, handed straight to the updater'
     Close-It
     '' | Set-Content "$Work\feed\on.txt"
-    function Updater($job) { Copy-Item $exe "$u\StormKeeperUpdater.exe" -Force; $job | ConvertTo-Json | Set-Content "$u\job.json"; $n = Run-It "$u\StormKeeperUpdater.exe" '--apply-update'; [void](Settled); $n }
+    # (the last one's file can be held for a moment after it's ended: a few tries)
+    function Updater($job) { if (-not (Until 10 { Copy-Item $exe "$u\StormKeeperUpdater.exe" -Force -ErrorAction Stop; $true })) { throw 'The updater can''t be replaced' }; $job | ConvertTo-Json | Set-Content "$u\job.json"; $n = Run-It "$u\StormKeeperUpdater.exe" '--apply-update'; [void](Settled); $n }
     Copy-Item "$Work\feed\90.0.3\StormKeeperSetup.exe" "$u\StormKeeperSetup-90.0.3.exe"
     $list = [IO.File]::ReadAllBytes("$Work\feed\90.0.3\release.json"); $sig = Get-Content "$Work\feed\90.0.2\release.json.sig"
     $n = Updater @{ Version = '90.0.3'; From = '90.0.2'; App = $app; List = [Convert]::ToBase64String($list); Signature = $sig }
@@ -128,6 +131,15 @@ try {
     Write-Host "       `"$((State).Last.Message)`""
     Check '...with its own ffmpeg' ((FFmpeg) -eq 'from 90.0.1' -and (Test-Path "$app\ffmpeg\ffprobe.exe"))
     Check '...and in Windows'' list' ((Get-ItemProperty $uninstall).DisplayVersion -eq '90.0.1')
+
+    Write-Host 'A version that needs a .NET this PC hasn''t got'
+    Close-It
+    '90.0.4' | Set-Content "$Work\feed\on.txt"
+    Look-Again
+    Start-Process $exe '--hidden'
+    Check 'it''s refused with nothing asked, and the one there runs again' ((Until 180 { (State).Failed -eq '90.0.4' }) -and (Settled) -and (Version) -eq '90.0.1' -and (Get-ItemProperty $uninstall).DisplayVersion -eq '90.0.1') "$(Version)"
+    Check '...and says what''s needed' ((State).Last.Message -like '*needs Microsoft''s .NET 99 Desktop Runtime (x64)*still on 90.0.1*') "$((State).Last.Message)"
+    Write-Host "       `"$((State).Last.Message)`""
     Start-Sleep 12
     Check 'Automatic doesn''t try that one again' ((Version) -eq '90.0.1' -and (Mine).Count -eq 1 -and (Get-ItemProperty $runKey).$run -eq $start -and (Get-FileHash "$data\settings.json").Hash -eq $settings)
 }
