@@ -160,7 +160,7 @@ partial class MainForm
         string language = ChosenLanguage, before = Languages.Right(was.Language);
         int which = language == before || !Stereo.Begun ? -1 : Msg.Ask(this, $"Films that come from now on will go by {Languages.Name(language)} instead of {Languages.Name(before)}. What about those already here?\n\nOnly New Ones: those already here stay with {Languages.Name(before)}, also the ones still to do.\n\nThose Here Too: {Languages.WhatRedoing(language)}", "Stereo Sound", 0, "Only New Ones", "Those Here Too", "Cancel");
         if (which == 2) return false;
-        var now = new StereoSettings { Language = before, Earlier = was.Earlier, Redo = was.Redo, On = stNight.Checked, From = (int)stFrom.Value, To = (int)stTo.Value, Level = Levels[Math.Max(0, stLevel.SelectedIndex)].level, Kbps = was.Kbps, First = stFirst.Checked, Convert = stConvert.Checked, English = stFirstLang.Checked, Reorder = stReorder.Checked, AtOnce = (int)stAtOnce.Value, KeepDays = (int)stKeep.Value, Skip = skip, FFmpeg = tools };
+        var now = new StereoSettings { Language = before, Earlier = was.Earlier, Redo = was.Redo, On = stNight.Checked, From = (int)stFrom.Value, To = (int)stTo.Value, Level = Levels[Math.Max(0, stLevel.SelectedIndex)].level, Kbps = was.Kbps, First = stFirst.Checked, Convert = stConvert.Checked, English = stFirstLang.Checked, Reorder = stReorder.Checked, AtOnce = (int)stAtOnce.Value, KeepDays = (int)stKeep.Value, Skip = skip, Only = was.Only, FFmpeg = tools };
         if (which >= 0) now.Change(language, which == 1, DateTime.Now);
         else now.Language = language;
         runner.SaveStereo(now);
@@ -203,24 +203,8 @@ partial class MainForm
         if (d.ShowDialog(this) != DialogResult.OK) return;
         string file = d.FileName, title = Path.GetFileNameWithoutExtension(file);
         var s = runner.Settings.Stereo;
-        int days = Math.Max(7, s.KeepDays);
-        runner.Ask("Adding stereo sound", ct =>
-        {
-            string tools = Stereo.FindTools(s.FFmpeg) ?? throw new BackupException("ffmpeg isn't found. Choose its folder on the Stereo Sound page.");
-            PlexApi plex = null;
-            try
-            {
-                // (it works without Plex too, but if it's there it's asked)
-                try { plex = new PlexApi(); if (plex.Playing(ct).Contains(file)) throw new LaterException("It's being watched. Try again when that's finished."); }
-                catch (LaterException) { throw; }
-                catch (BackupException) { plex?.Dispose(); plex = null; }
-                runner.Progress.Plain = true;
-                runner.Progress.Start(title, 1000);
-                if (Stereo.Do(file, title, s, tools, days, (share, doing) => { runner.Progress.Set((long)(share * 1000)); runner.Progress.Stage = title + (doing == null ? "" : $" ({doing})"); }, ct, plex)) return "";
-            }
-            finally { plex?.Dispose(); runner.Progress.Plain = false; }
-            return Stereo.Records().First(r => r.file.Equals(file, StringComparison.OrdinalIgnoreCase)).r.Why;
-        }, (why, wrong) => AfterJob(() =>
+        int days = Stereo.OneDays(s);
+        runner.Ask("Adding stereo sound", ct => Stereo.One(file, title, s, runner.Progress, ct), (why, wrong) => AfterJob(() =>
         {
             if (wrong != null) Msg.Show(this, "The file is as it was.\n\n" + wrong, "Try One", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             else if (why is { Length: > 0 }) Msg.Show(this, $"Nothing was done. {why}.", "Try One", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -240,7 +224,7 @@ partial class MainForm
             l.Items.Clear();
             // (those that needed nothing are left out: there can be thousands)
             foreach (var (file, r) in Stereo.Records().Where(x => x.r.Result != "skipped").Take(1000))
-                l.Items.Add(new ListViewItem(new[] { Text_(r.At), r.Title, r.Result == "done" ? r.Kept != null ? $"{(r.Why == "" ? "Done" : r.Why)}. Original kept until {r.KeepUntil:d MMM}" : r.Why == "" ? "Done" : r.Why : r.Result == "back" ? "The original was put back" : "Left as it was: " + r.Why }) { Tag = (file, r), ToolTipText = file + (r.Why == "" ? "" : "\n" + r.Why) });
+                l.Items.Add(new ListViewItem(new[] { Text_(r.At), r.Title, Stereo.How(r) }) { Tag = (file, r), ToolTipText = file + (r.Why == "" ? "" : "\n" + r.Why) });
             l.EndUpdate();
             back.Enabled = false;
         }

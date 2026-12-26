@@ -1,8 +1,8 @@
 # StormKeeper on Linux
 
-For Plex Media Server on Linux, installed or in Docker. This first version makes backups: everything, databases or playlists,
-on a schedule or when asked, and clears away old ones. Restoring, stopping and starting Plex, and Stereo Sound are only on
-Windows so far.
+For Plex Media Server on Linux, installed or in Docker. It makes backups: everything, databases or playlists, on a schedule or
+when asked, and clears away old ones. [Stereo Sound](#stereo-sound) gives films in surround a stereo track with clear voices.
+Restoring, and stopping and starting Plex, are only on Windows so far.
 
 - [Plex is installed on the machine](#plex-installed-on-the-machine) (the .deb or .rpm from Plex): StormKeeper is installed beside it, as a service.
 - [Plex is in Docker](#plex-in-docker): StormKeeper is a container beside it.
@@ -25,6 +25,8 @@ said beforehand instead. Plex is never changed, stopped or restarted.
   `sudo stormkeeper folder /mnt/backups/plex` makes one it can use.
 - **To update,** unpack the new download and run its installer again. Settings, password and backups stay, and if the new one
   doesn't start, the old one is put back. Run it again too if Plex's data folder has moved.
+- **Stereo Sound** needs FFmpeg, which the installer offers to install where there's `apt` (or say `--ffmpeg`), and leave to
+  change the films: see [below](#stereo-sound).
 - `stormkeeper` lists the rest: `status`, `log`, `code`, `reset-password`, `restart` and `uninstall`.
 
 The page is plain HTTP: to use it from outside your own network, put it behind a reverse proxy with HTTPS. **Backups hold Plex's
@@ -38,12 +40,15 @@ There's no ready-made image yet. From the top of the repository:
 
     docker build -f linux/Dockerfile -t stormkeeper .
 
+That needs Docker's buildx, which comes with Docker's own packages; some distributions have it as a package of its own.
+
 ## Setting it up
 
     docker run --rm -it -p 8771:8770 -v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro stormkeeper setup
 
 Open `http://<the server>:8771` and enter the code it shows. It finds Plex's container, lets you choose where backups go, checks
-that the folders can be read and written, then makes StormKeeper's container or gives you a Compose file to use instead.
+that the folders can be read and written, asks your language and which folders of films Stereo Sound may change (none, unless
+you tick some), then makes StormKeeper's container or gives you a Compose file to use instead.
 Plex's own container is only looked at, never changed or restarted.
 
 - **Docker's socket is full control of the machine.** Only this setup has it, only while it's open. StormKeeper itself never does.
@@ -69,10 +74,43 @@ StormKeeper's container borrows Plex's folders with `volumes_from`, read only, a
 | `TZ` | The time zone of the schedules | UTC |
 | `PLEX_URL` | Where Plex answers (it can be changed in Settings) | `http://host.docker.internal:32400` |
 | `PLEX_DATA` | Plex's data folder, if it isn't in one of the usual places | found by itself |
+| `STORMKEEPER_LANGUAGE` | The language Stereo Sound starts with, such as `fr-CA` or `ja` (it can be changed on its tab) | English |
 | `PUID`, `PGID` | The user and group it runs as | the owner of Plex's `Preferences.xml` |
 
 `/stormkeeper` holds its settings, and `/backups` the backups.
 
 **Backups hold Plex's sign-in**, as Plex's own folder does, so keep them where only you can read them.
 
+Your films can only be read too, but for the folders ticked in the setup for [Stereo Sound](#stereo-sound).
+
 Forgotten the password? `docker exec stormkeeper /app/StormKeeper reset-password`, then restart the container.
+
+# Stereo Sound
+
+It does what it does on Windows, described in [the main README](../README.md#stereo-sound), on its own tab. It's off until you
+turn it on, pick libraries, and say which folders it may change films in. Films anywhere else are never changed, and Plex's own
+data can't be.
+
+- **Your language** starts as the server's own: from `/etc/locale.conf` or `/etc/default/locale`, or for Docker, what the setup
+  found there or you chose. The tab says what it found, and any other can be chosen. If the server doesn't say, it's English
+  (the Docker setup goes by your browser's then).
+- **Leave to change films, installed:** Plex, and so StormKeeper, often may only read them. `sudo stormkeeper media /srv/films`
+  lets it write in that folder, by name (an ACL, so it needs `setfacl`): owners, and what others may do, stay as they are.
+  `--undo` takes that back. A network share that can't keep such lists decides who may write where it's mounted.
+- **In Docker,** tick the folders in the setup; to change which, run it again. By hand, mount the same folder at the same place
+  as in Plex's container, to be written to, beside `volumes_from: ...:ro`.
+- **A film's new file** keeps the old one's owner where that's allowed. Where it isn't, it belongs to StormKeeper's user, with the
+  same permissions as before and leave by name for the old owner.
+- **Originals** go in `StormKeeper Originals` at the top of the folder you added (or of a disk mounted inside it). Put back, they're
+  exactly as they were.
+- **A film that's also elsewhere as a hard link** (a finished download still being shared, say) isn't harmed there, but the new
+  file no longer shares its room on the disk.
+- **FFmpeg** comes from the distribution. Fedora's own leaves some formats out; the one from RPM Fusion has them.
+
+Tried on Debian 12 (FFmpeg 5) and 13 (FFmpeg 7), installed and in Docker, x64 only. Not yet on network shares, or with Plex's
+snap or an .rpm.
+
+# Tests
+
+`dotnet publish linux/tests -r linux-x64 --self-contained`, then on Linux, not as root: `LinuxTests <a new, empty folder>`. It needs
+FFmpeg, makes its own small films and doesn't need Plex. `files`, `languages` or `stereo` after the folder runs only those.

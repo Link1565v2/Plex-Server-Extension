@@ -4,7 +4,7 @@ namespace PlexBackupApp;
 
 /// <summary>What the shared code asks of Windows. The Linux version has its own of this file (linux\Os.cs) with the same
 /// names, and of Plex.cs, KeepAlive.cs and StormAmp.cs.</summary>
-public static class Os
+public static partial class Os
 {
     public const string SqliteDll = "winsqlite3.dll";
     public const string Here = "this PC", PathExample = @"D:\Backups\Plex or \\nas\backups\plex";

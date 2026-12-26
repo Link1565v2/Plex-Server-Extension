@@ -12,7 +12,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
-    <!-- (Stereo Sound and Restore are compiled but nothing starts them here yet, so their Windows calls are never reached) -->
+    <!-- (Restore is compiled but nothing starts it here yet, so its Windows calls are never reached) -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>

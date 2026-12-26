@@ -44,7 +44,7 @@ static partial class Tests
             Check($"a new install, with the computer in \"{is_}\": {Languages.Name(want)}", Settings.Load().Stereo.Language == want, Settings.Load().Stereo.Language);
         }
         Env.Language = "zu-ZA";
-        Check("one that isn't in the list is said", Languages.AboutSystem().Contains("Zulu") && Languages.AboutSystem().Contains("isn't in this list"), Languages.AboutSystem());
+        Check("one that isn't in the list is said", Languages.AboutSystem().Contains(OnWindows ? "Zulu" : "zu-ZA") && Languages.AboutSystem().Contains("isn't in this list"), Languages.AboutSystem());
         Env.Language = "fr-CA";
         Check("...and one that is", Languages.AboutSystem().Contains("set to French (Canada)"), Languages.AboutSystem());
         // what 1.15.0 wrote

@@ -15,17 +15,45 @@ public static class SetupHelper
     static readonly string Name = V("STORMKEEPER_NAME", "stormkeeper"), Listen = V("STORMKEEPER_LISTEN", ""), Kept = Name + "-data", Before = Name + "-before";
     const string HostRoot = "/host";                    // the machine's own folders, for Browse, when they're shared too
 
-    public record Plan(string Plex, string Backups, int Port, string PlexUrl, string Zone);
+    public record Plan(string Plex, string Backups, int Port, string PlexUrl, string Zone, List<string> Media = null, string Language = null);
     public record Found(string Id, string Name, string Image, bool Running, bool Network, List<string> Folders);
 
+    /// <summary>One of Plex's folders with films in: where it is in the container, and what's behind it.</summary>
+    record Shelf(string At, string Type, string From, bool ReadOnly);
+
+    /// <summary>Plex's folders that Stereo Sound could be let change: all but those Plex keeps its own things in.</summary>
+    static List<Shelf> Shelves(JsonNode plex) => plex["Mounts"]?.AsArray().Select(m => new Shelf(S(m["Destination"]), S(m["Type"]), S(m["Type"]) == "volume" ? S(m["Name"]) : S(m["Source"]), m["RW"]?.GetValue<bool>() == false))
+        .Where(m => m.Type is "bind" or "volume" && m.At.Length > 1 && Directory_(m.At)).OrderBy(m => m.At).ToList() ?? new();
+    static bool Directory_(string at) => !new[] { "/config", "/transcode", "/etc", "/dev", "/run", "/var", "/tmp", "/usr", "/backups", "/stormkeeper" }.Any(own => at == own || at.StartsWith(own + "/"));
+
+    /// <summary>The ones that were ticked, which have to be Plex's.</summary>
+    static List<Shelf> Ticked(JsonNode plex, Plan p)
+    {
+        if (p.Media is not { Count: > 0 }) return new();
+        var all = plex == null ? new() : Shelves(plex);
+        return p.Media.Distinct().Select(at => all.FirstOrDefault(m => m.At == at) ?? throw new BackupException($"{at} isn't one of the folders Plex's container has. Choose Look Again.")).ToList();
+    }
+
+    const string TryMedia = "STORMKEEPER_TRY_MEDIA";
+    /// <summary>What was chosen when it was set up before.</summary>
+    static object Had(Docker docker) => docker.Look(Name) is JsonNode c && S(c["Config"]?["Labels"]?[Label]) == "1" ? new
+    {
+        media = Shelves(c).Where(m => !m.ReadOnly).Select(m => m.At),
+        language = c["Config"]["Env"]?.AsArray().Select(S).FirstOrDefault(e => e.StartsWith("STORMKEEPER_LANGUAGE="))?[21..]
+    } : null;
+
+    /// <summary>The machine's own language, where its folders were shared with the setup; or what was passed in.</summary>
+    static string HostLanguage => Languages.FromSystem(Os.Locale(new[] { Environment.GetEnvironmentVariable("STORMKEEPER_LANGUAGE") }.Concat(Os.FromFiles(HostRoot + "/etc/locale.conf", HostRoot + "/etc/default/locale"))));
+
     // ------------------------------------------------------------ the trial run, inside a container like the one to be made
-    public class Report { public string Plex { get; set; } public string Backups { get; set; } public string Address { get; set; } public string Folder { get; set; } public string Free { get; set; } }
+    public class Report { public string Plex { get; set; } public string Backups { get; set; } public string Address { get; set; } public string Folder { get; set; } public string Free { get; set; } public string Media { get; set; } }
 
     /// <summary>`check`: says as JSON what StormKeeper would find here. Null is good.</summary>
     public static int Check(string url)
     {
         Env.PlexUrl = url;
         var r = new Report { Folder = Plex.DataFolder, Plex = Plex.WhyNot, Backups = BackupJob.WhyNotFolder("/backups"), Address = Plex.IsRunning ? null : $"Plex didn't answer at {url}." };
+        if (Environment.GetEnvironmentVariable(TryMedia) is { Length: > 0 } media) r.Media = string.Join(" ", JsonSerializer.Deserialize<List<string>>(media).Select(StereoWeb.WhyNot).Where(w => w != null)) is { Length: > 0 } no ? no : null;
         if (Files.Space("/backups") is { total: > 0 } s) r.Free = Text.Size(s.free);
         Console.WriteLine("REPORT " + JsonSerializer.Serialize(r));
         return 0;
@@ -88,15 +116,18 @@ public static class SetupHelper
         if (p.Port is < 1 or > 65535) throw new BackupException("The port has to be between 1 and 65535.");
         if (!Uri.TryCreate(p.PlexUrl, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.PathAndQuery != "/") throw new BackupException("Plex's address should look like http://192.168.1.10:32400.");
         if (!Regex.IsMatch(p.Zone ?? "", @"^[A-Za-z0-9_+\-/]{1,64}$")) throw new BackupException("That time zone isn't right.");
+        if (p.Language != null && Languages.Right(p.Language) != p.Language) throw new BackupException("Choose a language from the list.");
     }
 
-    static JsonObject Container(Plan p, string image, bool trial)
+    static JsonObject Container(Plan p, string image, bool trial, List<Shelf> media)
     {
         var mounts = new JsonArray
         {
             // (one that isn't there is an error, rather than a new empty folder made by Docker)
             new JsonObject { ["Type"] = "bind", ["Source"] = p.Backups, ["Target"] = "/backups" }
         };
+        // (over the same folder borrowed from Plex to read only)
+        foreach (var m in media) mounts.Add(new JsonObject { ["Type"] = m.Type, ["Source"] = m.From, ["Target"] = m.At });
         if (!trial) mounts.Add(new JsonObject { ["Type"] = "volume", ["Source"] = Kept, ["Target"] = "/stormkeeper" });
         var c = new JsonObject
         {
@@ -104,6 +135,8 @@ public static class SetupHelper
             ["HostConfig"] = new JsonObject { ["VolumesFrom"] = new JsonArray(p.Plex + ":ro"), ["Mounts"] = mounts, ["ExtraHosts"] = new JsonArray("host.docker.internal:host-gateway") }
         };
         var h = c["HostConfig"];
+        if (p.Language != null) c["Env"].AsArray().Add("STORMKEEPER_LANGUAGE=" + p.Language);
+        if (trial && media.Count > 0) c["Env"].AsArray().Add(TryMedia + "=" + JsonSerializer.Serialize(media.Select(m => m.At)));
         if (trial) { c["Cmd"] = new JsonArray("check"); c["Tty"] = true; }
         else
         {
@@ -117,7 +150,7 @@ public static class SetupHelper
     public static Report Try(Docker docker, Plan p)
     {
         Right(p);
-        string id = docker.Create($"{Name}-trial-{Guid.NewGuid().ToString("N")[..8]}", Container(p, Image(docker), true));
+        string id = docker.Create($"{Name}-trial-{Guid.NewGuid().ToString("N")[..8]}", Container(p, Image(docker), true, Ticked(docker.Look(p.Plex), p)));
         try
         {
             if (Join(docker, p) is string net) docker.Connect(net, id);
@@ -135,6 +168,7 @@ public static class SetupHelper
     {
         Right(p);
         string image = Image(docker);
+        var media = Ticked(docker.Look(p.Plex), p);
         var old = docker.Look(Name);
         if (old != null && S(old["Config"]?["Labels"]?[Label]) != "1") throw new BackupException($"There's already a container called {Name} that this setup didn't make, so it's left alone. Remove or rename it first, or use the Compose file.");
         if (docker.Look(Before) is JsonNode left)
@@ -148,7 +182,7 @@ public static class SetupHelper
         if (old != null) { if (ran) docker.Stop(Name); docker.Rename(Name, Before); }
         try
         {
-            string id = docker.Create(Name, Container(p, image, false));
+            string id = docker.Create(Name, Container(p, image, false, media));
             if (Join(docker, p) is string net) docker.Connect(net, id);
             docker.Start(id);
             Thread.Sleep(4000);
@@ -165,9 +199,12 @@ public static class SetupHelper
 
     static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "$$") + "\"";
 
-    public static string Compose(Plan p, string image, string join)
+    static string Compose(Plan p, string image, string join, List<Shelf> media)
     {
         Right(p);
+        string language = p.Language == null ? "" : $"\n      STORMKEEPER_LANGUAGE: {Q(p.Language)}";
+        string films = media.Count == 0 ? "" : "\n      # Films that Stereo Sound may change" + string.Concat(media.Select((m, i) => $"\n      - type: {m.Type}\n        source: {(m.Type == "volume" ? "films" + (i + 1) : Q(m.From))}\n        target: {Q(m.At)}"));
+        string volumes = string.Concat(media.Select((m, i) => m.Type == "volume" ? $"\n  films{i + 1}:\n    external: true\n    name: {Q(m.From)}" : ""));
         string mine = join == null ? "" : $"\n    # (Plex's own network too, to reach it by name)\n    networks:\n      default:\n      plex:";
         string networks = join == null ? "" : $"\nnetworks:\n  plex:\n    external: true\n    name: {Q(join)}";
         return $"""
@@ -178,7 +215,7 @@ public static class SetupHelper
                 restart: unless-stopped
                 environment:
                   TZ: {Q(p.Zone)}
-                  PLEX_URL: {Q(p.PlexUrl)}
+                  PLEX_URL: {Q(p.PlexUrl)}{language}
                 ports:
                   - {Q((Listen == "" ? "" : Listen + ":") + p.Port + ":8770")}
                 extra_hosts:
@@ -192,10 +229,10 @@ public static class SetupHelper
                     source: {Q(p.Backups)}
                     target: /backups
                     bind:
-                      create_host_path: false
+                      create_host_path: false{films}
             volumes:
               {Kept}:
-                name: {Kept}{networks}
+                name: {Kept}{volumes}{networks}
 
             """;
     }
@@ -215,8 +252,8 @@ public static class SetupHelper
             var found = FindPlex(docker);
             return new
             {
-                zone = Environment.GetEnvironmentVariable("TZ") is { Length: > 0 } z ? z : null, browse = Directory.Exists(HostRoot), again = docker.Look(Name) != null,
-                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c) }; })
+                zone = Environment.GetEnvironmentVariable("TZ") is { Length: > 0 } z ? z : null, browse = Directory.Exists(HostRoot), again = docker.Look(Name) != null, had = Had(docker), language = HostLanguage, languages = Languages.Choices.Select(l => new { l.code, l.name }),
+                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c), media = Shelves(c).Select(m => new { at = m.At, from = m.From, m.ReadOnly }) }; })
             };
         });
         app.MapPost("/api/folders", (Web.At at) =>
@@ -225,7 +262,7 @@ public static class SetupHelper
             return Web.Folders(HostRoot, at);
         });
         app.MapPost("/api/try", (Plan p) => { lock (gate) return Try(docker, p); });
-        app.MapPost("/api/compose", (Plan p) => new { text = Compose(p, Image(docker), Join(docker, p)) });
+        app.MapPost("/api/compose", (Plan p) => new { text = Compose(p, Image(docker), Join(docker, p), Ticked(docker.Look(p.Plex), p)) });
         app.MapPost("/api/make", (Plan p) =>
         {
             lock (gate) Make(docker, p);

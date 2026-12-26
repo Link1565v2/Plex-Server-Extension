@@ -8,11 +8,13 @@ using PlexBackupApp;
 static partial class Tests
 {
     static string tools;
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool CreateHardLink(string link, string file, IntPtr none);
+    // (linux\tests runs these too)
+    static readonly bool OnWindows = OperatingSystem.IsWindows();
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern uint GetFileAttributes(string file);
+    static bool Missing(string file) => OnWindows ? GetFileAttributes(file) == uint.MaxValue : !File.Exists(file);
     static void FF(params string[] a)
     {
-        var psi = new ProcessStartInfo(Path.Combine(tools, "ffmpeg.exe")) { UseShellExecute = false, RedirectStandardError = true };
+        var psi = new ProcessStartInfo(Path.Combine(tools, Os.Program("ffmpeg"))) { UseShellExecute = false, RedirectStandardError = true };
         foreach (var x in new[] { "-hide_banner", "-nostdin", "-loglevel", "error", "-y" }.Concat(a)) psi.ArgumentList.Add(x);
         using var p = Process.Start(psi);
         string e = p.StandardError.ReadToEnd();
@@ -64,12 +66,12 @@ static partial class Tests
         Check("...the new track's first, and plays by default", au.Count == 3 && au[0].Title == Stereo.TrackTitle && au[0].Default && au[0].Channels == 2 && !au[1].Default);
         Check("...the surround track and the commentary are still there", au[1].Codec == "ac3" && au[1].Channels == 6 && au[2].Comment && au[2].Title == "Director's commentary" && au[0].Language == "eng");
         Check("...subtitles, font and chapters too", b.Of("subtitle").Count == 1 && b.Of("attachment").Count == 1 && b.Chapters == 2 && a.Chapters == 2);
-        Check("...same creation date, nothing left about", File.GetCreationTimeUtc(all) == born && Tidy());
+        Check("...same creation date, nothing left about", (!OnWindows || File.GetCreationTimeUtc(all) == born) && Tidy());
         var rec = Stereo.Records().First(r => r.file == all).r;
         string kept = rec.Kept;
         Check("...the original's kept", rec.Result == "done" && new FileInfo(kept).Length == size && kept.Contains(Stereo.KeptFolder));
         Check("...and it isn't wanted again", !Stereo.Wanted(all, "2e") && Why(all).StartsWith("skipped") && Stereo.Records().First(r => r.file == all).r.Result == "done");
-        double Loud(string f, string map) { var psi = new ProcessStartInfo(Path.Combine(tools, "ffmpeg.exe")) { UseShellExecute = false, RedirectStandardError = true }; foreach (var x in new[] { "-hide_banner", "-nostdin", "-i", f, "-map", map, "-af", "aformat=channel_layouts=stereo,bandpass=f=440:width_type=h:w=20,volumedetect", "-f", "null", "-" }) psi.ArgumentList.Add(x); using var q = Process.Start(psi); string e = q.StandardError.ReadToEnd(); q.WaitForExit(); var m = System.Text.RegularExpressions.Regex.Match(e, @"mean_volume: (-?[\d.]+)"); return double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); }
+        double Loud(string f, string map) { var psi = new ProcessStartInfo(Path.Combine(tools, Os.Program("ffmpeg"))) { UseShellExecute = false, RedirectStandardError = true }; foreach (var x in new[] { "-hide_banner", "-nostdin", "-i", f, "-map", map, "-af", "aformat=channel_layouts=stereo,bandpass=f=440:width_type=h:w=20,volumedetect", "-f", "null", "-" }) psi.ArgumentList.Add(x); using var q = Process.Start(psi); string e = q.StandardError.ReadToEnd(); q.WaitForExit(); var m = System.Text.RegularExpressions.Regex.Match(e, @"mean_volume: (-?[\d.]+)"); return double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); }
         double voice = Loud(all, "0:a:0"), plain = Loud(all, "0:a:1");
         Check($"...the voice is louder than in an ordinary mixdown ({plain:0.0} to {voice:0.0} dB)", voice > plain + 2);
         Stereo.Forget();
@@ -216,8 +218,12 @@ static partial class Tests
         bool Untouched() => File.ReadAllBytes(one).SequenceEqual(whole) && Tidy();
         using (var c = new CancellationTokenSource()) { c.CancelAfter(350); got = Why(one, null, 7, c.Token); }
         Check("cancelled: the film's as it was", got == "cancelled" && Untouched(), got);
-        using (new FileStream(one, FileMode.Open, FileAccess.Read, FileShare.Read)) got = Why(one, null, 7);
-        Check("in use: left for later", got.StartsWith("later") && Untouched() && Stereo.Wanted(one, "2e"), got);
+        // (Linux lets a file be replaced while it's being read: the reader keeps the old one)
+        if (OnWindows)
+        {
+            using (new FileStream(one, FileMode.Open, FileAccess.Read, FileShare.Read)) got = Why(one, null, 7);
+            Check("in use: left for later", got.StartsWith("later") && Untouched() && Stereo.Wanted(one, "2e"), got);
+        }
         File.SetAttributes(one, FileAttributes.ReadOnly);
         got = Why(one);
         File.SetAttributes(one, FileAttributes.Normal);
@@ -247,7 +253,7 @@ static partial class Tests
         void Cut(string old) => Store.Save("stereo-now-test.json", new StereoNow { File = one, Target = one, Partial = one + ".stereo-partial", Old = old });
         Cut(keptOne); File.WriteAllText(one + ".stereo-partial", "half"); Stereo.ClearUp();
         Check("cut short while being made: the film's as it was", Untouched());
-        Cut(keptOne); CreateHardLink(keptOne, one, IntPtr.Zero); File.WriteAllText(one + ".stereo-partial", "new"); Stereo.ClearUp();
+        Cut(keptOne); Os.HardLink(keptOne, one); File.WriteAllText(one + ".stereo-partial", "new"); Stereo.ClearUp();
         Check("cut short just before the new one takes its place: the film's as it was", Untouched() && !File.Exists(keptOne));
         Cut(keptOne); File.Move(one, keptOne); File.WriteAllText(one + ".stereo-partial", "new"); Stereo.ClearUp();
         Check("cut short between the two renames: the original's back", Untouched() && !File.Exists(keptOne));
@@ -268,7 +274,7 @@ static partial class Tests
 
         // ---- never missing, even for an instant
         bool over = false; int gone = 0, looks = 0;
-        var eye = new Thread(() => { while (!over) { looks++; if (GetFileAttributes(one) == uint.MaxValue) gone++; } });
+        var eye = new Thread(() => { while (!over) { looks++; if (Missing(one)) gone++; } });
         eye.Start();
         for (int i = 0; i < 6; i++) { Why(one, new StereoSettings { First = i % 2 == 0 }, 7); File.WriteAllBytes(one, whole); }
         over = true; eye.Join();

@@ -13,7 +13,7 @@
   <form id="enterForm"><label class="field"><span>Password</span><input type="password" id="pass" autocomplete="current-password" required></label>
   <button class="main">Sign In</button></form><p id="enterSaid" class="said"></p></section>
 <div id="inside" hidden>
-<nav role="tablist"><button data-tab="status">Status</button><button data-tab="backups">Backups</button><button data-tab="settings">Settings</button><button data-tab="activity">Activity</button></nav>
+<nav role="tablist"><button data-tab="status">Status</button><button data-tab="backups">Backups</button><button data-tab="stereo">Stereo Sound</button><button data-tab="settings">Settings</button><button data-tab="activity">Activity</button></nav>
 <div id="status">
   <section class="card" id="busy" hidden><h2 id="busyWhat"></h2><p id="stage"></p><progress id="bar"></progress><p id="amounts" class="quiet"></p><button id="cancel">Cancel</button></section>
   <section class="card" id="lastBox" hidden><h2 id="lastTitle"></h2><p id="lastText"></p></section>
@@ -21,6 +21,36 @@
   <p id="plex"></p><p id="jobSaid" class="said"></p>
 </div>
 <div id="backups" hidden><p id="space" class="quiet"></p><section class="card" id="list"></section><p id="listSaid" class="said"></p></div>
+<div id="stereo" hidden>
+  <section class="card"><h2>Clear Voices in Stereo</h2>
+    <p class="quiet">Films and episodes in surround can be hard to hear on a TV or phone, because the voices get lost when the sound is mixed down. This adds a stereo track with the voices brought forward and an even loudness. The picture, the surround sound and the subtitles are copied as they are. Before the original is replaced, the picture and sound are checked to be the same, and the subtitles and chapters to be all there.</p>
+    <p id="stState"></p><p id="stNext" class="quiet"></p><p id="stBarred" class="bad"></p><p id="stTools" class="bad"></p>
+    <div class="row"><button id="stCheck">Check Library</button><button id="stGo">Start Now…</button></div>
+    <div id="stOneBox" class="row" hidden><select id="stOne" aria-label="A film or episode"></select><button id="stTry">Try This One…</button></div><p id="stSaid" class="said"></p></section>
+  <form id="stForm">
+  <section class="card"><h2>When</h2><label class="tick"><input type="checkbox" id="stOn"> Do this every night</label>
+    <div class="row"><label>Between <input type="time" id="stFrom" required></label><label>and <input type="time" id="stTo" required></label><label>Files at once <input type="number" id="stAtOnce" min="1" max="8" required></label></div>
+    <p class="quiet">More at once is quicker, but keeps the server and its drives busier; it all runs at low priority. A file that's begun is finished, backups go first, and anything being watched is left for another night.</p></section>
+  <section class="card"><h2>Libraries</h2><p class="quiet">None are done until you tick them.</p><div id="stLibs"></div><p id="stLibsSaid" class="said"></p></section>
+  <section class="card"><h2>Folders It May Change</h2><div id="stMedia"></div>
+    <div id="stAdd" class="row" hidden><button type="button" id="stBrowse">Add a Folder…</button><input type="hidden" id="stFolder"></div>
+    <p class="quiet"><!--docker-->Only these can be written to. To change which, run StormKeeper's setup again.<!--installed-->Films anywhere else are never changed. Plex often may only read its films: if so, <code>sudo stormkeeper media &lt;folder&gt;</code> on the server lets it write there too.<!--end--></p></section>
+  <section class="card"><h2>Sound</h2>
+    <label class="field"><span>Voices</span><select id="stLevel"><option value="0.3">Strong: voices well out in front</option><option value="0.5">Medium: a fuller sound</option><option value="0.707">Light: closest to the surround mix</option></select></label>
+    <label class="field"><span>Language</span><select id="stLang"></select></label><p id="stSystem" class="quiet"></p><p id="stKinds" class="quiet"></p>
+    <div id="stEarlierBox" class="row" hidden><span id="stEarlier" class="quiet"></span><button type="button" id="stRedo">Do Those Too…</button></div>
+    <label class="tick"><input type="checkbox" id="stFirstLang"> <span id="stFirstLangText"></span></label>
+    <label class="tick inner"><input type="checkbox" id="stReorder"> Even in files that need nothing else</label>
+    <p id="stHow" class="quiet"></p><p id="stSubs" class="quiet"></p>
+    <label class="tick"><input type="checkbox" id="stFirst"> Make the new track the one that plays first</label>
+    <p class="quiet">With this on, a surround system starts with the stereo track too, until the other one is picked in Plex. With it off, stereo devices need the new track picked.</p></section>
+  <section class="card"><h2>Originals</h2><label>Keep each for <input type="number" id="stKeep" min="0" max="90" required> days, then delete it (0: don't keep them)</label>
+    <p class="quiet">They're kept in “StormKeeper Originals”, at the top of the folder the film's in, and take as much room again until they go. No more are done while a disk is under a twentieth free.</p></section>
+  <section class="card"><h2>Old File Types</h2><label class="tick"><input type="checkbox" id="stConvert"> Do AVI, WMV and other old types too, by turning them into MKVs</label>
+    <p class="quiet">The old types can't hold the new track, and a file with a new name can look like a different one to Plex: posters, titles and other details you've changed by hand could be lost.</p></section>
+  <div class="row"><button class="main" id="stSave">Save</button><button type="button" id="stUndo">Undo Changes</button><span id="stSaveSaid" class="said"></span></div></form>
+  <section class="card"><h2>What's Been Done</h2><p id="stKept" class="quiet"></p><button id="stRetry">Try Failed Ones Again</button><p id="stDoneSaid" class="said"></p><div id="stDone"></div></section>
+</div>
 <div id="settings" hidden><form id="prefs">
   <section class="card"><h2>Where Backups Go</h2>
     <label class="field"><span>Folder</span><input type="text" id="folder" list="shared" placeholder="<!--docker-->/backups<!--installed-->/mnt/backups/plex<!--end-->" required></label>
@@ -42,4 +72,4 @@
     <label class="field"><span>New Password</span><input type="password" id="next1" autocomplete="new-password" minlength="8" required></label>
     <label class="field"><span>The Same Again</span><input type="password" id="next2" autocomplete="new-password" required></label><button>Change Password</button></form><p id="passSaid" class="said"></p></section></div>
 <div id="activity" hidden><div class="row"><button id="refresh">Refresh</button></div><pre id="log"></pre></div>
-</div></main><script src="/common.js"></script><script src="/app.js"></script></body></html>
+</div></main><script src="/common.js"></script><script src="/stereo.js"></script><script src="/app.js"></script></body></html>

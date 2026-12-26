@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace PlexBackupApp;
 
 /// <summary>What the shared code asks of Linux: the same names as src/Os.cs has for Windows.</summary>
-public static class Os
+public static partial class Os
 {
     public const string SqliteDll = "e_sqlite3";
     public const string Here = "this server";
@@ -178,10 +178,11 @@ public static class Mounts
 
     /// <summary>Where backups could go: the folders a person shared with the container, or the one chosen in the installer
     /// (the rest of the machine is for Browse).</summary>
-    public static List<string> ForBackups() => Os.InContainer ? Shared() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
+    public static List<string> ForBackups() => Os.InContainer ? Writable().OrderBy(m => m != "/backups").ToList() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
 
     static readonly string[] System_ = { "/proc", "/sys", "/dev", "/etc", "/run", "/tmp", "/var/run" };
-    static List<string> Shared() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
+    /// <summary>The folders shared with this container to be written to, but for StormKeeper's own and any with Plex's data in.</summary>
+    public static List<string> Writable() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
         && !Plex.DataFolder.StartsWith(m.Top + "/", StringComparison.Ordinal) && Directory.Exists(m.Top)).Select(m => m.Top).Distinct().Order().ToList();
 }
 

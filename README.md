@@ -37,7 +37,7 @@ Off until it's turned on.
 
 - **Which tracks.** The one that plays first, if it's surround; and your language, if it's there only in surround.
 - **Your language.** A new install starts with the one Windows is shown in (English, if that isn't in the list), and any of
-  about 50 can be chosen. One set up before there was a choice stays with English.
+  about 50 can be chosen. (On Linux it's the server's.) One set up before there was a choice stays with English.
 - **Kinds of a language.** Spanish, Portuguese, French, Chinese and Dutch can be chosen by kind: Spain or Latin America,
   Portugal or Brazil, France or Canada, Mandarin or Cantonese, Netherlands or Belgium. Many files only say "Spanish", though.
   The kind is told by a fuller language code (`es-419`) or the track's title ("Latino", "VFQ"), where there is one. A track
@@ -169,6 +169,7 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 - Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
   safe**: without it no installed copy would take another update. Without the key there's no release.
 - `tools\make_brand.ps1` draws the icon and everything in `branding`, to go with StormAmp's.
+- `Tests.exe <new empty folder> languages` runs just the tests of languages and their kinds. For Linux, see [linux/README.md](linux/README.md#tests).
 - `Tests.exe <new empty folder> stereo [folder of copies]` runs just the stereo tests (and does each copy, in place).
 - Tests: `dotnet run -c Release --project tests -- <a new, empty folder>` (about 5 minutes). They use a stand-in Plex and
   never touch the real one's data, its registry key or StormAmp's. They do run the real Plex's own `Plex SQLite.exe`, on
