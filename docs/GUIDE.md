@@ -3,6 +3,7 @@
 # StormKeeper for Plex Media Server: The Full Guide
 
 New here? [Get started](../README.md) is the short version. For Linux, see [StormKeeper on Linux](../linux/README.md).
+This guide is about the Windows version. Found a problem in either? Please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues).
 
 A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
 scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with

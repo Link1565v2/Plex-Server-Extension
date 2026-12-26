@@ -4,12 +4,18 @@ For Plex Media Server on Linux, installed or in Docker. It makes backups: everyt
 when asked, and clears away old ones. [Stereo Sound](#stereo-sound) gives films in surround a stereo track with clear voices.
 Restoring, and stopping and starting Plex, are only on Windows so far.
 
+> [!NOTE]
+> StormKeeper is developed for Windows first, and this version has only been tested on Debian (12 and 13, x64). It may well work on
+> others, but nobody has checked. If anything goes wrong, please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues): say which Linux and version it is, whether Plex
+> is installed or in Docker, and what StormKeeper's log says (`stormkeeper log`, or `docker logs stormkeeper`). Take out anything
+> private first.
+
 - [Plex is installed on the machine](#plex-installed-on-the-machine) (the .deb or .rpm from Plex): StormKeeper is installed beside it, as a service.
 - [Plex is in Docker](#plex-in-docker): StormKeeper is a container beside it.
 
 # Plex installed on the machine
 
-It needs systemd and glibc, so Debian, Ubuntu, Fedora and most others, but not Alpine; and an x64 or ARM64 processor. .NET is
+It needs systemd and glibc, so it should run on Debian, Ubuntu, Fedora and most others, but not Alpine; and an x64 or ARM64 processor. .NET is
 inside. On the server:
 
     curl -LO https://github.com/Link1565v2/StormKeeper-Public/releases/latest/download/StormKeeper-linux-x64.tar.gz
@@ -36,7 +42,7 @@ said beforehand instead. Plex is never changed, stopped or restarted.
 The page is plain HTTP: to use it from outside your own network, put it behind a reverse proxy with HTTPS. **Backups hold Plex's
 sign-in**, as Plex's own folder does, so keep them where only you can read them.
 
-Tried on Debian 12 and 13 (x64) with Plex's own .deb. Not yet on ARM64, Fedora and its relatives (the .rpm, SELinux) or Plex's snap.
+Tested on Debian 12 and 13 (x64) with Plex's own .deb. Not yet on Ubuntu, ARM64, Fedora and its relatives (the .rpm, SELinux) or Plex's snap.
 
 # Plex in Docker
 
@@ -113,7 +119,7 @@ data can't be.
   file no longer shares its room on the disk.
 - **FFmpeg** comes from the distribution. Fedora's own leaves some formats out; the one from RPM Fusion has them.
 
-Tried on Debian 12 (FFmpeg 5) and 13 (FFmpeg 7), installed and in Docker, x64 only. Not yet on network shares, or with Plex's
+Tested on Debian 12 (FFmpeg 5) and 13 (FFmpeg 7), installed and in Docker, x64 only. Not yet on network shares, or with Plex's
 snap or an .rpm.
 
 # Tests

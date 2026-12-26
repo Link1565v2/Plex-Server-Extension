@@ -87,6 +87,8 @@ Download **StormKeeperSetup.exe** and run it. It installs for the current user (
 SHA-256: ``$hash``
 
 ### Install on Linux
+**StormKeeper is developed for Windows first, and the Linux version has only been tested on Debian.** If anything goes wrong, please [report it](https://github.com/$repo/issues).
+
 An early version, for a Plex that's installed on the machine: it makes backups and has Stereo Sound, but can't restore yet. For most processors, on the server:
 
 ``````
