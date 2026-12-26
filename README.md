@@ -56,7 +56,8 @@ Off until it's turned on.
   come on, else none; with no such sound, the full ones in your language. All of them stay in the file.
 - **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and
   sound track has to be the same, byte for byte, with the HDR details, the right length and in step; and every subtitle,
-  font and chapter has to be there (those are counted, not compared). If anything differs, the original stays.
+  font and chapter has to be there (those are counted, not compared). It also has to be safely on the disk, in case the
+  power goes. If anything's wrong, the original stays.
 - **Originals** are kept for 7 days in `StormKeeper Originals` at the top of the same drive (so keeping one
   is a rename, not a copy; a `.plexignore` there keeps Plex out of it), then deleted. **What's Been
   Done** can put one back until then, and says how many are kept and how much room they take. If the film has been

@@ -21,6 +21,8 @@ Restart=on-failure
 RestartSec=10
 # (a backup part way is cancelled and cleared away)
 TimeoutStopSec=20
+# (StormKeeper ends FFmpeg itself: told at the same time, FFmpeg could go first, and the film be thought at fault)
+KillMode=mixed
 
 # It can read Plex's folder, never write there, nor to the system's own.
 ReadOnlyPaths="@PLEX@"

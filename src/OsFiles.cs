@@ -51,6 +51,9 @@ public static partial class Os
         return Path.GetPathRoot(Path.GetFullPath(file));
     }
 
+    /// <summary>Renames are on the disk before what's done after them. (NTFS sees to that by itself.)</summary>
+    public static void SettleNames(string folder) { }
+
     public static bool ReadOnly(string file)
     {
         try { return (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0; }

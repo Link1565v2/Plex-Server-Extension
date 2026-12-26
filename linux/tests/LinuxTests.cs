@@ -64,6 +64,21 @@ static partial class Tests
             File.SetUnixFileMode(film, UnixFileMode.UserRead | UnixFileMode.GroupRead);
             bool ro = Os.ReadOnly(film); File.SetUnixFileMode(film, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             Check("a read-only file is told", ro && !Os.ReadOnly(film));
+            Check("trying whose a new file would be leaves nothing behind", Os.WhyNotChange(film) == null && Directory.GetFiles(Path.GetDirectoryName(film)).Length == 1);
+            string shut = Path.Combine(root, "shut"); Directory.CreateDirectory(shut); File.SetUnixFileMode(shut, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            Check("a folder that originals can't go in is said for what it is", Os.WhyNotKeep(film, shut) is string w && !w.Contains("another disk") && w.Contains("ermission"), Os.WhyNotKeep(film, shut));
+            // (needs setfacl)
+            if (File.Exists("/usr/bin/setfacl"))
+            {
+                File.SetUnixFileMode(film, UnixFileMode.UserRead | UnixFileMode.GroupRead);
+                Process.Start("setfacl", new[] { "-m", "u:12345:rw", film }).WaitForExit();
+                bool named = Os.ReadOnly(film); Process.Start("setfacl", new[] { "-m", "g::rw", film }).WaitForExit();
+                Check("...also when somebody has leave by name, but not when its group has", named && !Os.ReadOnly(film));
+                Process.Start("setfacl", new[] { "-b", film }).WaitForExit(); File.SetUnixFileMode(film, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            else Console.WriteLine("  --   setfacl isn't here, so access lists weren't tried");
+            string away = Path.Combine(root, "away");
+            Check("a chosen folder that's away doesn't stop the settings being saved, but can't be added", StereoWeb.Refused(new() { away }, new() { away }) == null && StereoWeb.Refused(new() { away }, new())?.Contains("isn't there") == true);
         }
         finally { Os.Media = media; }
         using (var p = Process.Start(new ProcessStartInfo("cat", "/dev/zero") { RedirectStandardOutput = true }))
@@ -76,4 +91,10 @@ static partial class Tests
         void Locale(string text, string want) { File.WriteAllText(conf, text); string is_ = Os.Locale(Os.FromFiles(Path.Combine(root, "none"), conf)); Check($"the machine's language from \"{text.Replace("\n", " ")}\": {want}", is_ == want, is_); }
         Locale("LANG=\"fr_CA.UTF-8\"\nLC_TIME=de_DE.UTF-8\n", "fr_CA.UTF-8"); Locale("#LANG=x\nLANG=de_DE.UTF-8", "de_DE.UTF-8"); Locale("LANG=en_GB.UTF-8\nLC_MESSAGES=es_MX.UTF-8", "es_MX.UTF-8"); Locale("LANG=C.UTF-8\n", ""); Locale("", ""); Locale("LANG=POSIX", "");
     }
+}
+
+namespace PlexBackupApp
+{
+    // (what the page's code asks of the real one)
+    static class Program { public const string Version = "test"; }
 }

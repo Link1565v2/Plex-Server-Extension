@@ -76,8 +76,8 @@ media() {
         setfacl -R -P -x "u:$user,d:u:$user" -- "$folder" || fail "Not all of it could be taken back."
         echo "Done. Take it off the page too, under Stereo Sound."; return 0
     fi
-    # (films never become programs, and links are never followed)
-    find "$folder" \( -type d -exec setfacl -m "u:$user:rwx,d:u:$user:rwx" -- {} + \) -o \( -type f -exec setfacl -m "u:$user:rw" -- {} + \) || fail "This disk or share doesn't keep such lists, or not for all of it. Who may write there is set where it's mounted."
+    # (films never become programs, those marked read-only stay so, and links are never followed)
+    find "$folder" \( -type d -exec setfacl -m "u:$user:rwx,d:u:$user:rwx" -- {} + \) -o \( -type f -perm /222 -exec setfacl -m "u:$user:rw" -- {} + \) -o \( -type f -exec setfacl -m "u:$user:r" -- {} + \) || fail "This disk or share doesn't keep such lists, or not for all of it. Who may write there is set where it's mounted."
     as_user "$user" "$group" sh -c '[ -r "$1" ] && [ -w "$1" ] && [ -x "$1" ]' - "$folder" || fail "$user still can't write to $folder: one of the folders above it is closed to others."
     echo "Done. Now add $folder on the page, under Stereo Sound."
 }

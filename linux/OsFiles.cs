@@ -45,6 +45,17 @@ public static partial class Os
         return realpath(Z(path), b) == IntPtr.Zero ? null : Encoding.UTF8.GetString(b, 0, Array.IndexOf(b, (byte)0));
     }
 
+    [DllImport("libc", SetLastError = true)] static extern int open(byte[] path, int how);
+    [DllImport("libc", SetLastError = true)] static extern int fsync(int file);
+    [DllImport("libc", SetLastError = true)] static extern int close(int file);
+    /// <summary>Renames are on the disk before what's done after them. (Some shares can't be asked for that.)</summary>
+    public static void SettleNames(string folder)
+    {
+        int f = open(Z(folder), 0x80000);       // (to read; not passed on to ffmpeg)
+        if (f < 0) return;
+        fsync(f); close(f);
+    }
+
     static bool Under(string path, string folder) => path == folder || path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
 
     /// <summary>The folders whose films a person has said may be changed: nowhere else is ever written to for Stereo Sound.</summary>
@@ -60,10 +71,18 @@ public static partial class Os
         return chosen == null ? top ?? real : top != null && Under(top, chosen) ? top : chosen;
     }
 
-    /// <summary>Marked so that not even its owner may write to it.</summary>
+    /// <summary>Marked so that neither its owner, its group nor everybody may write to it. (With an access list, what looks like
+    /// the group's leave is the most that anyone by name has, so the group's own is looked up.)</summary>
     public static bool ReadOnly(string file)
     {
-        try { return (File.GetUnixFileMode(file) & (UnixFileMode.UserWrite | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0; }
+        try
+        {
+            int mode = (int)File.GetUnixFileMode(file);
+            if ((mode & 0x92) == 0) return true;                                   // (0222)
+            if ((mode & 0x82) != 0 || Acl(file) is not byte[] acl) return false;    // (0202)
+            for (int i = 4; i + 8 <= acl.Length; i += 8) if (BitConverter.ToUInt16(acl, i) == 4) return (BitConverter.ToUInt16(acl, i + 2) & 2) == 0;
+            return false;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -75,7 +94,30 @@ public static partial class Os
         if (new FileInfo(file).LinkTarget != null) return "It's a link to a file somewhere else, so it's left alone.";
         if (Real(dir) is not string real) return $"StormKeeper can't see {dir}.";
         if (MediaOf(real) == null) return $"StormKeeper hasn't been given {dir} to change films in.";
-        return CanWriteIn(real) ? null : $"StormKeeper isn't allowed to write in {dir}.";
+        return !CanWriteIn(real) ? $"StormKeeper isn't allowed to write in {dir}." : WhyNotOwn(file, real);
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long at, string why)> owns = new();
+
+    /// <summary>Tried with a small file beside it, before hours of work: whether a new file can be the same people's. Once for all
+    /// those alike on a disk, and again after ten minutes.</summary>
+    static string WhyNotOwn(string file, string dir)
+    {
+        string name = null;
+        try
+        {
+            var was = Look_(file);
+            string alike = $"{Mounts.Of(dir)?.Top}|{Look_(dir).Group}|{File.GetUnixFileMode(dir) & UnixFileMode.SetGroup}|{was}|{Acl(file) != null}";
+            if (owns.TryGetValue(alike, out var had) && Environment.TickCount64 - had.at < 600_000) return had.why;
+            string why = null;
+            name = Path.Combine(dir, ".stormkeeper-try-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(name, "");
+            try { SameOrigin(file, name); } catch (BackupException e) { why = e.Message; }
+            owns[alike] = (Environment.TickCount64, why);
+            return why;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "StormKeeper can't write beside it: " + e.Message; }
+        finally { if (name != null) try { File.Delete(name); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
     /// <summary>Tried with an empty file: some disks look like one but aren't (Btrfs's subvolumes, disks joined together).</summary>
@@ -86,7 +128,9 @@ public static partial class Os
         {
             File.WriteAllText(here, "");
             if (rename(Z(here), Z(there)) == 0) return null;
-            return $"Its original can't be moved to {folder}, which is on another disk or share. Choose a folder on the same one, or don't keep originals.";
+            int no = Marshal.GetLastPInvokeError();
+            return no == 18 ? $"Its original can't be moved to {folder}, which is on another disk or share. Choose a folder on the same one, or don't keep originals."
+                : $"Its original can't be moved to {folder}: {Marshal.GetPInvokeErrorMessage(no)}.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "StormKeeper can't write beside it: " + e.Message; }
         finally { foreach (var f in new[] { here, there }) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
@@ -109,9 +153,26 @@ public static partial class Os
         return n <= 0 ? null : b[..(int)n];
     }
 
+    [DllImport("libc")] static extern IntPtr getpwuid(uint user);
+    [DllImport("libc")] static extern int getgrouplist(IntPtr name, uint group, uint[] groups, ref int count);
+    static readonly object people = new();
+    /// <summary>Whether a user is known here to be in a group.</summary>
+    static bool Belongs(uint user, uint group)
+    {
+        lock (people)
+        {
+            IntPtr p = getpwuid(user);
+            if (p == IntPtr.Zero) return false;
+            uint own = (uint)Marshal.ReadInt32(p, 2 * IntPtr.Size + 4);
+            var all = new uint[4096]; int n = all.Length;
+            return own == group || getgrouplist(Marshal.ReadIntPtr(p), own, all, ref n) >= 0 && all.Take(n).Contains(group);
+        }
+    }
+
     /// <summary>The new film is the same people's as the original. StormKeeper isn't root, so mostly it can't give a file to
-    /// somebody else: then it stays the new one's owner, and those who had the original are given the same leave by name (an
-    /// access list). Where a disk has no such lists, the film's left as it was rather than taken from its owner.</summary>
+    /// somebody else: then it stays the new one's owner. The old one mostly can do the same as before through the group (and
+    /// root always can); else those who had the original are given the same leave by name (an access list). Where a disk has no
+    /// such lists, the film's left as it was rather than taken from its owner.</summary>
     public static void SameOrigin(string from, string to)
     {
         var was = Look_(from);
@@ -121,9 +182,14 @@ public static partial class Os
         var acl = Acl(from);
         if (now.Mode != was.Mode) try { File.SetUnixFileMode(to, (UnixFileMode)was.Mode); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         bool same = (now.User, now.Group) == (was.User, was.Group);
-        if (same && acl == null && Acl(to) == null) return;
+        if (acl == null && Acl(to) == null && Look_(to).Mode == was.Mode)
+        {
+            if (same) return;
+            int owner = was.Mode >> 6 & 7, group = was.Mode >> 3 & 7;
+            if (now.Group == was.Group && (owner & 6) == 6 && (was.User == 0 || (owner & ~group) == 0 && Belongs(was.User, was.Group))) return;
+        }
         var want = same && acl != null ? acl : SharedAcl(acl, was, now);
-        if (setxattr(Z(to), Z(AclName), want, want.Length, 0) != 0) throw new LaterException("Its owner couldn't be given the new file, and this disk doesn't keep lists of who else may use one, so it's been left as it was.");
+        if (setxattr(Z(to), Z(AclName), want, want.Length, 0) != 0) throw new BackupException("Its owner couldn't be given the new file, and this disk doesn't keep lists of who else may use one, so it's left as it is.");
     }
 
     /// <summary>What the original's permissions come to when the file belongs to someone else.</summary>

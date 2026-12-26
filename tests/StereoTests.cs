@@ -247,6 +247,24 @@ static partial class Tests
         Check("...nor a missing subtitle, or a short one, or one out of step", new Action<Stereo.Media>[] { m => m.Tracks.RemoveAll(t => t.Kind == "subtitle"), m => m.Length -= 5, m => m.Of("audio")[0].Start += 0.3, m => m.Of("audio")[0].Length -= 4, m => m.Chapters = 1 }
             .All(change => { var m = B(); change(m); return Stereo.Compare(A(), m, h, hb, PL) != null; }));
 
+        // ---- onto the disk before it takes the original's place
+        try
+        {
+            string flushed = null; bool still = false;
+            File.Copy(one, T("flush.mkv"), true);
+            long small = new FileInfo(T("flush.mkv")).Length; bool larger = false;
+            Stereo.Flush = f => { Stereo.Flushed(f); flushed = f; still = new FileInfo(T("flush.mkv")).Length == small; larger = new FileInfo(f).Length > small; };
+            got = Why(T("flush.mkv"));
+            Check("the new file's all on the disk before it takes the film's place", got == "done" && flushed == T("flush.mkv") + ".stereo-partial" && still && larger && new FileInfo(T("flush.mkv")).Length > small, got);
+            Stereo.Flush = _ => throw new IOException("the disk said no");
+            foreach (int keep in new[] { 0, 7 })
+            {
+                got = Why(one, null, keep);
+                Check($"...and if it can't be, the film's left as it was (kept {keep} days)", got.StartsWith("failed") && got.Contains("the disk said no") && Untouched() && Tidy(), got);
+            }
+        }
+        finally { Stereo.Flush = Stereo.Flushed; }
+
         // ---- cut short (as by a power cut), at each point
         string keptOne = Path.Combine(Stereo.KeptBase, Stereo.KeptFolder, "test_" + Path.GetFileName(root) + "_One.mkv");
         Directory.CreateDirectory(Path.GetDirectoryName(keptOne));

@@ -558,6 +558,10 @@ public static class Stereo
             if (code != 0) throw new BackupException("The new file couldn't be read back: " + error);
             if (Compare(a, b, was, File.ReadAllText(hashes), plan, Ext(target) == ".mkv") is string wrong) throw new BackupException("The new file wasn't used: " + wrong + ".");
             ct.ThrowIfCancellationRequested();
+            // (onto the disk itself: until then a power cut could leave the film's name on half a file, and the original goes in time)
+            try { Flush(partial); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new BackupException("The new file couldn't be put safely on the disk: " + e.Message); }
+            ct.ThrowIfCancellationRequested();
             // (a scan that looked in the instant between the two names could think the film had gone)
             for (int i = 0; plex != null; i++)
             {
@@ -574,6 +578,8 @@ public static class Stereo
             // From here it isn't cancelled: two renames on the same drive.
             Os.SameOrigin(file, partial);
             Swap(file, target, partial, old);
+            // (the names too, before anything's written down or deleted)
+            Os.SettleNames(Path.GetDirectoryName(target)); Os.SettleNames(Path.GetDirectoryName(old));
             Note(target, title, "done", plan.Makes ? "" : Languages.Name(s.Language) + " put first", still ? had.Kept : kept, still ? had.KeepUntil : kept == null ? null : DateTime.Now.AddDays(keepDays), still ? had.Was : target == file ? null : file, s.Rule);
             if (target != file) lock (gate) Book.Files.Remove(file);
             if (kept == null)
@@ -593,6 +599,10 @@ public static class Stereo
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("Stereo: something's left to tidy at the next start: " + e.Message); }
         }
     }
+
+    /// <summary>Waits until a file's all on the disk. (Changed only by the tests.)</summary>
+    public static Action<string> Flush = Flushed;
+    public static void Flushed(string file) { using var f = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); f.Flush(true); }
 
     /// <summary>The original goes to old, and the new file takes its name. Where the drive allows a file two names, the
     /// new one replaces it in a single step, so the film's never missing, even for an instant (Plex may look at any time).

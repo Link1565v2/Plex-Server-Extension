@@ -22,6 +22,10 @@ public static class StereoWeb
         return Os.CanWriteIn(real) ? null : $"StormKeeper isn't allowed to write in {folder}." + (Os.InContainer ? "" : $" To let it, run this on the server: sudo stormkeeper media '{folder.Replace("'", "'\\''")}'");
     }
 
+    /// <summary>Why the folders can't be saved, or null. Only new ones are asked about: one that was fine before may be on a drive
+    /// that's away, and is said on the page.</summary>
+    public static string Refused(List<string> folders, List<string> had) => folders.Except(had).Select(WhyNot).FirstOrDefault(w => w != null);
+
     const string NoTools = "FFmpeg, which does the work, isn't on this server.";
     static string ToolsHelp => Os.InContainer ? "It should be in StormKeeper's image: build that again." : "Install it (on Debian and Ubuntu: sudo apt install ffmpeg), then look here again.";
 
@@ -62,10 +66,10 @@ public static class StereoWeb
             if (n.Level is not (> 0 and <= 1) || n.AtOnce is < 1 or > 8 || n.KeepDays is < 0 or > 90) throw new BackupException("One of the numbers isn't right.");
             if (Languages.Right(n.Language) != n.Language) throw new BackupException("Choose a language from the list.");
             string tools = (n.Tools ?? "").Trim();
-            if (tools != "" && Stereo.FindTools(tools) == null) throw new BackupException("ffmpeg and ffprobe aren't both in that folder.");
+            if (tools != "" && tools != was.FFmpeg && Stereo.FindTools(tools) == null) throw new BackupException("ffmpeg and ffprobe aren't both in that folder.");
             var only = (n.Only ?? new()).Distinct().ToList();
             var media = (n.Media ?? new()).Select(m => m.Trim()).Where(m => m != "").Select(m => m.Length > 1 ? m.TrimEnd('/') : m).Distinct().ToList();
-            if (!Os.InContainer && media.Select(WhyNot).FirstOrDefault(w => w != null) is string bad) throw new BackupException(bad);
+            if (!Os.InContainer && Refused(media, Media(server, runner.Settings)) is string bad) throw new BackupException(bad);
             if (n.On)
             {
                 if (Stereo.FindTools(tools) == null) throw new BackupException($"{NoTools} {ToolsHelp}");

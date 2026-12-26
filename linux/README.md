@@ -100,7 +100,9 @@ data can't be.
 - **In Docker,** tick the folders in the setup; to change which, run it again. By hand, mount the same folder at the same place
   as in Plex's container, to be written to, beside `volumes_from: ...:ro`.
 - **A film's new file** keeps the old one's owner where that's allowed. Where it isn't, it belongs to StormKeeper's user, with the
-  same permissions as before and leave by name for the old owner.
+  same permissions as before, and leave by name for the old owner if the group doesn't give them the same already. On a disk
+  that can't keep such lists (some ZFS and NFS), a film that would need one is left alone, and the tab says so.
+- **A film marked read-only** is left alone, and `stormkeeper media` doesn't change that.
 - **Originals** go in `StormKeeper Originals` at the top of the folder you added (or of a disk mounted inside it). Put back, they're
   exactly as they were.
 - **A film that's also elsewhere as a hard link** (a finished download still being shared, say) isn't harmed there, but the new
