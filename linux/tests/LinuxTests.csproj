@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- What tests\ checks of the shared code, on Linux, and the Linux version's own file handling. Films are made by ffmpeg. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>LinuxTests</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="LinuxTests.cs;..\..\tests\StereoTests.cs;..\..\tests\LanguageTests.cs" />
+    <Compile Include="..\Os.cs;..\OsFiles.cs;..\Plex.cs;..\DbCheck.cs;..\StereoWeb.cs;..\Web.cs;..\SignIn.cs" />
+    <Compile Include="..\..\src\Config.cs;..\..\src\Sqlite.cs;..\..\src\Backup.cs;..\..\src\Restore.cs;..\..\src\Playlists.cs;..\..\src\PlaylistRestore.cs;..\..\src\Runner.cs;..\..\src\Stereo.cs;..\..\src\Languages.cs;..\..\src\Mkv.cs" />
+    <PackageReference Include="SourceGear.sqlite3" Version="3.53.4" />
+  </ItemGroup>
+</Project>

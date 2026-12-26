@@ -1,4 +1,4 @@
-# From the top of the repository:  docker build -f linux/Dockerfile -t stormkeeper .
+# From the top of the repository:  docker build -f linux/Dockerfile -t stormkeeper .   (it needs Docker's buildx)
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /code
@@ -12,6 +12,8 @@ RUN dotnet publish linux/StormKeeper.Linux.csproj -c Release -a $TARGETARCH --no
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # (what start.sh and the schedules need; the build stops here if the base image ever loses them)
 RUN test -d /usr/share/zoneinfo/Europe && command -v setpriv
+# (for Stereo Sound)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
 COPY linux/start.sh /start.sh
 COPY LICENSE /app/

@@ -3,12 +3,35 @@ using System.Runtime.InteropServices;
 namespace PlexBackupApp;
 
 /// <summary>What the shared code asks of Linux: the same names as src/Os.cs has for Windows.</summary>
-public static class Os
+public static partial class Os
 {
     public const string SqliteDll = "e_sqlite3";
     public const string Here = "this server";
     public static string PathExample => InContainer ? "/backups" : "/mnt/backups/plex";
     public const StringComparison Names = StringComparison.Ordinal;
+
+    /// <summary>The machine's own language, as Linux writes it ("fr_CA.UTF-8"), or "" when it doesn't say. A service or a
+    /// container isn't told it, so it's looked up where it's set; for a container, whoever sets it up passes it in.</summary>
+    public static string Language => Env.Language ?? Locale(new[] { Environment.GetEnvironmentVariable("STORMKEEPER_LANGUAGE") }
+        .Concat(InContainer ? Array.Empty<string>() : FromFiles("/etc/locale.conf", "/etc/default/locale"))
+        .Concat(new[] { "LC_ALL", "LC_MESSAGES", "LANG" }.Select(Environment.GetEnvironmentVariable)));
+    public const string LanguageOf = "This server";
+    public static string LanguageName(string code) => code;
+
+    /// <summary>The first that's a language: C and POSIX are for none in particular.</summary>
+    public static string Locale(IEnumerable<string> said) => said.Select(s => (s ?? "").Trim()).FirstOrDefault(s => s != "" && s.Split('.', '@')[0] is not ("C" or "POSIX")) ?? "";
+
+    /// <summary>What such files say: lines like LANG="de_DE.UTF-8". What messages are shown in counts before the rest.</summary>
+    public static IEnumerable<string> FromFiles(params string[] files)
+    {
+        foreach (var f in files)
+        {
+            string[] lines;
+            try { lines = File.ReadAllLines(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var name in new[] { "LC_ALL", "LC_MESSAGES", "LANG" })
+                if (lines.Select(l => l.Trim()).LastOrDefault(l => l.StartsWith(name + "=")) is string line) yield return line[(name.Length + 1)..].Trim().Trim('"', '\'');
+        }
+    }
 
     static string computer;
     /// <summary>Whose a backup is. A container's own name is new each time it's made again (every update), and then none of
@@ -155,10 +178,11 @@ public static class Mounts
 
     /// <summary>Where backups could go: the folders a person shared with the container, or the one chosen in the installer
     /// (the rest of the machine is for Browse).</summary>
-    public static List<string> ForBackups() => Os.InContainer ? Shared() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
+    public static List<string> ForBackups() => Os.InContainer ? Writable().OrderBy(m => m != "/backups").ToList() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
 
     static readonly string[] System_ = { "/proc", "/sys", "/dev", "/etc", "/run", "/tmp", "/var/run" };
-    static List<string> Shared() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
+    /// <summary>The folders shared with this container to be written to, but for StormKeeper's own and any with Plex's data in.</summary>
+    public static List<string> Writable() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
         && !Plex.DataFolder.StartsWith(m.Top + "/", StringComparison.Ordinal) && Directory.Exists(m.Top)).Select(m => m.Top).Distinct().Order().ToList();
 }
 

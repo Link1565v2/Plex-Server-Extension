@@ -3,7 +3,7 @@ namespace PlexBackupApp;
 /// <summary>Runs jobs, one at a time, when they're due or when asked.</summary>
 public class Runner
 {
-    public Settings Settings = Store.Load<Settings>("settings.json");
+    public Settings Settings = Settings.Load();
     public State State = Store.Load<State>("state.json");
     public Progress Progress { get; } = new();
     public volatile string Busy;                       // what's running, or null

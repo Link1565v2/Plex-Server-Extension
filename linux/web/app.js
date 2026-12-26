@@ -12,9 +12,9 @@ $('leave').onclick = async () => { await ask('leave', {}); location.reload(); };
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => { location.hash = b.dataset.tab; };
 onhashchange = () => { if (!$('inside').hidden) show(); };
 function show() {
-  const want = location.hash.slice(1); tab = ['status', 'backups', 'settings', 'activity'].includes(want) ? want : 'status';
+  const want = location.hash.slice(1); tab = ['status', 'backups', 'stereo', 'settings', 'activity'].includes(want) ? want : 'status';
   for (const b of document.querySelectorAll('nav button')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); b.setAttribute('role', 'tab'); $(b.dataset.tab).hidden = !on; }
-  if (tab === 'backups') backups(); if (tab === 'settings') settings(); if (tab === 'activity') activity();
+  if (tab === 'backups') backups(); if (tab === 'stereo') stereo(); if (tab === 'settings') settings(); if (tab === 'activity') activity();
 }
 
 async function status() {
@@ -39,7 +39,7 @@ async function status() {
   const p = $('plex');
   p.textContent = !s.plex.looked ? 'Looking for Plex…' : s.plex.problem ? s.plex.problem : `Plex's data folder: ${s.plex.folder}` + (s.plex.running ? '' : ". Plex isn't answering at the address in Settings, so playlists can't be backed up now.");
   p.className = s.plex.looked && s.plex.problem ? 'bad' : 'quiet';
-  if (wasBusy && !s.busy && tab === 'backups') backups();
+  if (wasBusy && !s.busy && tab === 'backups') backups(); if (tab === 'stereo') stereoBusy(!!s.busy, wasBusy && !s.busy);
   wasBusy = s.busy;
   timer = setTimeout(status, s.busy || !s.plex.looked ? 1000 : 8000);
 }

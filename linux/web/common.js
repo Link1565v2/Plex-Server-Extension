@@ -26,12 +26,14 @@ async function doing(button, note, work) {
   try { return await work(); } catch (e) { if (note) say(note, e.message); else alert(e.message); }
   finally { button.disabled = false; }
 }
-function sure(text, yes) {
+const sure = async (text, yes) => await choose(text, yes) === 0;
+/** Which answer was chosen, from 0; or -1 for Cancel. */
+function choose(text, ...answers) {
   return new Promise(done => {
     const d = el('dialog', {}, el('p', { textContent: text }));
     const end = v => { d.close(); d.remove(); done(v); };
-    d.append(el('div', { className: 'row' }, el('button', { textContent: yes, className: 'main', onclick: () => end(true) }), el('button', { textContent: 'Cancel', onclick: () => end(false) })));
-    d.oncancel = () => end(false);
+    d.append(el('div', { className: 'row' }, ...answers.map((a, i) => el('button', { textContent: a, className: i ? '' : 'main', onclick: () => end(i) })), el('button', { textContent: 'Cancel', onclick: () => end(-1) })));
+    d.oncancel = () => end(-1);
     document.body.append(d); d.showModal();
   });
 }

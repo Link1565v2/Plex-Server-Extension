@@ -4,11 +4,16 @@ namespace PlexBackupApp;
 
 /// <summary>What the shared code asks of Windows. The Linux version has its own of this file (linux\Os.cs) with the same
 /// names, and of Plex.cs, KeepAlive.cs and StormAmp.cs.</summary>
-public static class Os
+public static partial class Os
 {
     public const string SqliteDll = "winsqlite3.dll";
     public const string Here = "this PC", PathExample = @"D:\Backups\Plex or \\nas\backups\plex";
     public const StringComparison Names = StringComparison.OrdinalIgnoreCase;       // how file names are compared
+
+    /// <summary>The language Windows itself is shown in.</summary>
+    public static string Language => Env.Language ?? System.Globalization.CultureInfo.CurrentUICulture.Name;
+    public const string LanguageOf = "Windows";
+    public static string LanguageName(string code) { try { return System.Globalization.CultureInfo.GetCultureInfo(code).EnglishName; } catch (System.Globalization.CultureNotFoundException) { return code; } }
 
     /// <summary>Whose a backup is.</summary>
     public static string Computer => Environment.MachineName;

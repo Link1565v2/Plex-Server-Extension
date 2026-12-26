@@ -15,7 +15,7 @@ public class PlexApi : IDisposable
     public PlexApi()
     {
         string token = Plex.Token;
-        if (string.IsNullOrEmpty(token)) throw new BackupException($"Plex Media Server isn't signed in on {Os.Here}, so its playlists can't be reached.");
+        if (string.IsNullOrEmpty(token)) throw new BackupException($"Plex Media Server isn't signed in on {Os.Here}, so its libraries can't be reached.");
         http = new HttpClient { BaseAddress = new Uri(Env.PlexUrl), Timeout = TimeSpan.FromSeconds(60) };
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         http.DefaultRequestHeaders.Add("X-Plex-Token", token);
@@ -78,7 +78,7 @@ public class PlexApi : IDisposable
     /// <summary>The files being watched now.</summary>
     public HashSet<string> Playing(CancellationToken ct)
     {
-        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new HashSet<string>(Os.NameOrder);
         static IEnumerable<JsonElement> In(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var all) ? all.EnumerateArray() : Enumerable.Empty<JsonElement>();
         // (what a session says of its file can be of the converted copy, so the item itself is asked)
         foreach (var m in In(Send(HttpMethod.Get, "/status/sessions", ct), "Metadata"))

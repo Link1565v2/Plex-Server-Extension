@@ -15,7 +15,8 @@ you need it.
   playlists as files. Old backups are cleared away only after a good new one.
 - **Restores** a whole backup, the databases or chosen playlists.
 - **Keep Plex Running** starts Plex again if it stops. Off until you turn it on.
-- **Stereo Sound** adds a stereo track with clear voices to films and episodes in surround. Off until you turn it on.
+- **Stereo Sound** adds a stereo track with clear voices to films and episodes in surround, in the language you
+  choose. Off until you turn it on.
 
 ## Get started
 
@@ -41,8 +42,8 @@ To put a backup back, pick it on the **Backups** tab and press **Restore…**.
   download it from Microsoft (60 MB) and install it, and Windows asks for permission.
 - You signed in to Windows, as that's when StormKeeper runs. A backup missed while you're away runs when you're next back.
 
-**On Linux?** There's an early version that makes backups only, for Plex installed or in Docker. It has no ready-made download yet, so
-you build it yourself: see [StormKeeper on Linux](linux/README.md).
+**On Linux?** There's an early version that makes backups and has Stereo Sound, for Plex installed or in Docker. It can't restore yet,
+and has no ready-made download, so you build it yourself: see [StormKeeper on Linux](linux/README.md).
 
 ## Find out more
 

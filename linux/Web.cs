@@ -8,10 +8,10 @@ namespace PlexBackupApp;
 public static class Web
 {
     /// <summary>What belongs to this StormKeeper rather than to the backups.</summary>
-    public class Server { public string PlexUrl { get; set; } }
+    public class Server { public string PlexUrl { get; set; } public List<string> Media { get; set; } }
     const string ServerFile = "server.json";
 
-    /// <summary>What Settings shows and saves. The rest of the shared Settings (stopping Plex, Stereo Sound) isn't on Linux yet, so it can't be set.</summary>
+    /// <summary>What Settings shows and saves. The rest of the shared Settings (stopping Plex) isn't on Linux yet, so it can't be set; Stereo Sound's are on its own tab.</summary>
     public record Prefs(string Folder, string PlaylistFolder, Schedule Full, Schedule Database, Schedule Playlists, int KeepFull, int KeepDatabase, int KeepPlaylists,
         bool IncludeDated, bool IncludeCache, bool IncludeLogs, bool PlaylistCsv, bool PlaylistM3u, bool PlaylistNew, Dictionary<string, bool> PlaylistPicks, string PlexUrl, bool Anyway = false);
     record Pass(string Code, string Password, string Old);
@@ -71,7 +71,7 @@ public static class Web
                 await c.Response.WriteAsJsonAsync(new { error = e.Message });
             }
         });
-        foreach (var (at, name, type) in new[] { ("/", page + ".html", "text/html"), ("/" + page + ".js", page + ".js", "text/javascript"), ("/common.js", "common.js", "text/javascript"), ("/style.css", "style.css", "text/css"), ("/mark.svg", "mark.svg", "image/svg+xml") })
+        foreach (var (at, name, type) in new[] { ("/", page + ".html", "text/html"), ("/" + page + ".js", page + ".js", "text/javascript"), ("/common.js", "common.js", "text/javascript"), ("/stereo.js", "stereo.js", "text/javascript"), ("/style.css", "style.css", "text/css"), ("/mark.svg", "mark.svg", "image/svg+xml") })
         {
             using var s = typeof(Web).Assembly.GetManifestResourceStream("web/" + name);
             var m = new MemoryStream(); s.CopyTo(m); var bytes = m.ToArray();
@@ -222,6 +222,7 @@ public static class Web
             using var api = new PlexApi();
             return api.All("/playlists", ct).Select(l => new { id = PlexApi.Get(l, "ratingKey"), title = PlexApi.Get(l, "title") }).ToList();
         });
+        StereoWeb.Map(app, runner, server, () => Store.Save(ServerFile, server));
         app.MapGet("/api/log", () => new { text = Log.Tail() });
 
         Log.Write($"StormKeeper {Program.Version} started");

@@ -18,6 +18,7 @@ public static class Env
     public static string PlexSqlite = V("PLEX_SQLITE");
     public static string Matching = V("MATCHING");
     public static string Theme = V("THEME");             // "dark" or "light", whatever Windows is on
+    public static string Language = V("LANGUAGE");       // in place of the computer's own
     public static string PlexUrl = V("PLEX_URL") ?? "http://127.0.0.1:32400";
     public static string PlexKey = V("PLEX_KEY") ?? @"Software\Plex, Inc.\Plex Media Server";      // (under HKCU)
     public static string StormAmpKey = V("STORMAMP_KEY") ?? @"Software\StormAmp";                   // (under HKCU)
@@ -103,6 +104,16 @@ public class Settings
     [JsonIgnore] public bool Ready => !string.IsNullOrWhiteSpace(Folder);
 
     public StereoSettings Stereo { get; set; } = new();
+
+    /// <summary>With none saved yet, it's a new install: the sound's language is the computer's. One that has settings, but
+    /// from before there was a choice of language, goes on with English.</summary>
+    public static Settings Load()
+    {
+        bool had = File.Exists(Store.PathOf("settings.json"));
+        var s = Store.Load<Settings>("settings.json");
+        if (!had) s.Stereo.Language = Languages.Default;
+        return s;
+    }
 
     public Schedule For(Kind k) => k switch { Kind.Full => Full, Kind.Database => Database, _ => Playlists };
     public int Keep(Kind k) => k switch { Kind.Full => KeepFull, Kind.Database => KeepDatabase, _ => KeepPlaylists };

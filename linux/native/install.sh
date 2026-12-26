@@ -19,12 +19,13 @@ sudo sh install.sh [options]
   --whole-network         any browser on your network can (it has a password)
   --plex-data <folder>    Plex's data folder, if it isn't found by itself
   --plex-url <address>    where Plex answers: http://127.0.0.1:32400 unless you say
+  --ffmpeg                install FFmpeg too, which Stereo Sound needs (with apt)
   --yes                   don't ask anything
 To take it off again: sudo stormkeeper uninstall
 END
 }
 
-backups= port= listen=unsaid plex= url= yes=
+backups= port= listen=unsaid plex= url= yes= ffmpeg=
 while [ $# -gt 0 ]; do
     case "$1" in
         --backups | --port | --plex-data | --plex-url)
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
             shift ;;
         --this-computer-only) listen=127.0.0.1 ;;
         --whole-network) listen= ;;
+        --ffmpeg) ffmpeg=1 ;;
         --yes) yes=1 ;;
         --help | -h) help; exit 0 ;;
         *) help; fail "There's no option $1." ;;
@@ -118,6 +120,10 @@ if [ "$listen" = unsaid ]; then
     ask "Should other computers on your network be able to open it? It has a password. (y/n)" $had
     case "$said" in [yY]*) listen= ;; *) [ -n "$listen" ] || listen=127.0.0.1 ;; esac
 fi
+if [ -z "$ffmpeg" ] && [ -z "$old" ] && ! command -v ffmpeg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    ask "Stereo Sound (clear voices for films in surround; it's off until you turn it on) needs FFmpeg, which isn't here. Install it too? (y/n)" n
+    case "$said" in [yY]*) ffmpeg=1 ;; esac
+fi
 [ -n "$url" ] || url=$(saved PLEX_URL); [ -n "$url" ] || url=http://127.0.0.1:32400
 case "$backups" in /*) ;; *) fail "Give the backup folder's full path, such as /mnt/backups/plex." ;; esac
 # (these go in files with a form of their own)
@@ -183,6 +189,11 @@ done
 # (something else on that port would answer too)
 systemctl is-active -q stormkeeper || back
 rm -rf -- /opt/stormkeeper/undo
+
+if [ -n "$ffmpeg" ] && ! command -v ffmpeg >/dev/null 2>&1; then
+    echo "Installing FFmpeg…"
+    { command -v apt-get && { apt-get install -y ffmpeg || { apt-get update && apt-get install -y ffmpeg; }; }; } >/dev/null 2>&1 || echo "FFmpeg couldn't be installed, which only Stereo Sound needs. Install it yourself if you want that."
+fi
 
 at=127.0.0.1; [ -n "$listen" ] || at=$(hostname -I 2>/dev/null | cut -d' ' -f1); [ -n "$at" ] || at="<this server's address>"
 echo

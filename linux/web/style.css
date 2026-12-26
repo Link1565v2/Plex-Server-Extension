@@ -20,7 +20,7 @@ button.main { background: var(--accent); border-color: var(--accent); color: #1d
 input, select { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
 input[type=text], input[type=password], input[type=url] { width: 100%; } input[type=number] { width: 80px; }
 label.field { display: block; margin: 10px 0; } label.field > span { display: block; font-weight: 600; margin-bottom: 3px; }
-label.tick { display: block; margin: 5px 0; }
+label.tick { display: block; margin: 5px 0; } label.inner { margin-left: 26px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .plan { display: grid; grid-template-columns: 110px repeat(4, auto); gap: 8px; align-items: center; justify-content: start; margin: 8px 0; }
 @media (max-width: 640px) { .plan { grid-template-columns: 1fr 1fr; } .plan > b { grid-column: 1 / -1; } .split { flex-wrap: wrap; } }
