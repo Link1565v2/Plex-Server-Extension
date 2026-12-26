@@ -1,12 +1,11 @@
 'use strict';
-let at = '/', plexes = [];
 $('codeForm').onsubmit = e => { e.preventDefault(); doing(e.submitter, 'codeSaid', async () => { await ask('first', { code: $('code').value }); await begin(); }); };
 const plan = () => ({ plex: document.querySelector('input[name=plex]:checked')?.value || '', backups: $('backups').value.trim(), port: +$('port').value, plexUrl: $('plexUrl').value.trim().replace(/\/+$/, ''), zone: $('zone').value.trim() });
 function changed() { $('make').hidden = true; $('report').replaceChildren(); $('composeBox').hidden = true; }
 $('steps').oninput = changed;
 
 async function look() {
-  const f = await ask('plex'); plexes = f.all;
+  const f = await ask('plex');
   $('found').replaceChildren(...f.all.map((p, i) => el('label', { className: 'choice' }, el('input', { type: 'radio', name: 'plex', value: p.name, checked: i === 0, onchange: () => { $('plexUrl').value = p.url; } }), ` ${p.name} (${p.image})${p.running ? '' : ', stopped'}`,
     ...p.folders.map(x => el('small', { className: 'quiet', textContent: x })),
     p.unnamed ? el('small', { className: 'bad', textContent: "Plex's library is in a volume without a name. When Plex's container is made again (to update it, say), Plex starts with a new one, and StormKeeper has to be set up again to see it." }) : null)));
@@ -17,13 +16,7 @@ async function look() {
 }
 $('again').onclick = e => doing(e.target, 'foundSaid', async () => { changed(); await look(); });
 
-async function open(path) {
-  const f = await ask('folders', { path }); at = f.path; $('browser').hidden = false; $('at').textContent = at; $('free').textContent = f.free; say('browseSaid', '');
-  const go = (name, to) => el('button', { type: 'button', textContent: name, onclick: e => doing(e.target, 'browseSaid', () => open(to)) });
-  $('inside').replaceChildren(...(at === '/' ? [] : [go('↑ Up', at.replace(/\/[^/]*$/, '') || '/')]), ...f.inside.map(n => go(n, (at === '/' ? '' : at) + '/' + n)));
-}
-$('browse').onclick = e => doing(e.target, 'browseSaid', () => open($('backups').value.startsWith('/') ? $('backups').value : '/').catch(() => open('/')));
-$('use').onclick = () => { $('backups').value = at; $('browser').hidden = true; changed(); };
+browser('browse', 'backups', changed);
 
 $('steps').onsubmit = e => {
   e.preventDefault(); changed();

@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace PlexBackupApp;
 
-/// <summary>The Plex Media Server whose folders are shared with this container: as src/Plex.cs is for Windows. Its settings
+/// <summary>The Plex Media Server whose folders are shared with this container, or that's installed on this machine: as src/Plex.cs is for Windows. Its settings
 /// are in Preferences.xml, and whether it's running is asked over the network.</summary>
 public static class Plex
 {
@@ -45,7 +45,8 @@ public static class Plex
         }
     }
 
-    const string NotMine = "StormKeeper isn't allowed to read Plex's files. Set PUID and PGID to the user and group Plex runs as, and start StormKeeper again.";
+    static string NotMine => "StormKeeper isn't allowed to read Plex's files. " + (Os.InContainer
+        ? "Set PUID and PGID to the user and group Plex runs as, and start StormKeeper again." : "Run its installer again, so that it runs as the user Plex does.");
 
     public static string Token => Preference("PlexOnlineToken");
 
@@ -67,8 +68,8 @@ public static class Plex
     public static bool IsRunning => Identity() != null;
 
     /// <summary>Why it can't be backed up as things are, or null. Besides the library being there: that it's the one the
-    /// Plex that answers is using. After Plex's container is made again, this one can be left looking at the old one's
-    /// folder, and would go on backing that up without a word.</summary>
+    /// Plex that answers is using. After Plex's container is made again (or its data folder is moved), this one can be
+    /// left looking at the old folder, and would go on backing that up without a word.</summary>
     public static string WhyNot
     {
         get
@@ -76,12 +77,12 @@ public static class Plex
             try { Directory.GetFiles(DataFolder); }
             catch (UnauthorizedAccessException) { return NotMine; }
             catch (IOException) { }
-            if (!Found) return $"Plex's library database isn't in {Databases}. Is Plex's folder shared with StormKeeper's container?";
+            if (!Found) return $"Plex's library database isn't in {Databases}. " + (Os.InContainer ? "Is Plex's folder shared with StormKeeper's container?" : "If Plex keeps it somewhere else, run StormKeeper's installer again.");
             string mine = null, running = Identity();
             try { mine = Preference("ProcessedMachineIdentifier"); }
             catch (BackupException e) { if (e.Message == NotMine) return NotMine; }     // (otherwise the check below does alone)
             if (string.IsNullOrEmpty(running)) return null;
-            const string old = "Set StormKeeper's container up again so it sees Plex's folder as it is now.";
+            string old = Os.InContainer ? "Set StormKeeper's container up again so it sees Plex's folder as it is now." : "Run StormKeeper's installer again so it looks in the right folder.";
             if (!string.IsNullOrEmpty(mine) && mine != running) return $"The Plex that's running isn't the one whose folder StormKeeper can see. {old}";
             // (a few tries: it may be just starting)
             for (int i = 0; i < 5; i++)

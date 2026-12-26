@@ -6,7 +6,8 @@ namespace PlexBackupApp;
 public static class Os
 {
     public const string SqliteDll = "e_sqlite3";
-    public const string Here = "this server", PathExample = "/backups";
+    public const string Here = "this server";
+    public static string PathExample => InContainer ? "/backups" : "/mnt/backups/plex";
     public const StringComparison Names = StringComparison.Ordinal;
 
     static string computer;
@@ -41,10 +42,11 @@ public static class Os
         // (the container's own disk goes when the container does, which is at every update)
         if (InContainer && Mounts.Of(folder)?.Top == "/")
             return $"{folder} is inside StormKeeper's own container, so backups there would be lost at its next update. Use a folder that's shared with the container, such as /backups.";
-        if ((Path.GetFullPath(folder) + "/").StartsWith(Path.GetFullPath(Env.Data).TrimEnd('/') + "/", Names)) return $"{folder} is where StormKeeper keeps its own settings. Use another folder, such as /backups.";
+        if ((Path.GetFullPath(folder) + "/").StartsWith(Path.GetFullPath(Env.Data).TrimEnd('/') + "/", Names)) return $"{folder} is where StormKeeper keeps its own settings. Use another folder, such as {PathExample}.";
         return Marker.WhyNot(folder);
     }
 
+    /// <summary>Set by the Docker image. Otherwise it's a service on the machine itself (native/install.sh).</summary>
     public static bool InContainer => Environment.GetEnvironmentVariable("STORMKEEPER_CONTAINER") == "1";
 
     [DllImport("libc", SetLastError = true)] static extern int statx(int dir, byte[] path, int flags, uint mask, byte[] to);
@@ -151,9 +153,12 @@ public static class Mounts
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Where backups could go: the folders a person shared with the container, or the one chosen in the installer
+    /// (the rest of the machine is for Browse).</summary>
+    public static List<string> ForBackups() => Os.InContainer ? Shared() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
+
     static readonly string[] System_ = { "/proc", "/sys", "/dev", "/etc", "/run", "/tmp", "/var/run" };
-    /// <summary>Those a person shared, where backups could go.</summary>
-    public static List<string> ForBackups() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
+    static List<string> Shared() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)
         && !Plex.DataFolder.StartsWith(m.Top + "/", StringComparison.Ordinal) && Directory.Exists(m.Top)).Select(m => m.Top).Distinct().Order().ToList();
 }
 

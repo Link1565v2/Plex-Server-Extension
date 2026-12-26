@@ -66,6 +66,7 @@ async function settings() {
   let g; try { g = await ask('settings'); } catch (e) { say('saveSaid', e.message); return; }
   prefs = g.prefs;
   $('folder').value = prefs.folder || g.folders[0] || ''; $('listFolder').value = prefs.playlistFolder;
+  $('browse').hidden = $('browseLists').hidden = !g.browse;
   $('shared').replaceChildren(...g.folders.map(f => el('option', { value: f })));
   $('plans').replaceChildren(plan('full', 'Everything', prefs.keepFull), plan('database', 'Databases', prefs.keepDatabase), plan('playlists', 'Playlists', prefs.keepPlaylists));
   $('dated').checked = prefs.includeDated; $('cache').checked = prefs.includeCache; $('logs').checked = prefs.includeLogs;
@@ -73,6 +74,7 @@ async function settings() {
   $('plexUrl').value = prefs.plexUrl; $('picks').replaceChildren(); say('saveSaid', '');
 }
 function planOf(key) { const [h, m] = ($(key + 'Time').value || '05:00').split(':').map(Number); return { repeat: $(key + 'Repeat').value, day: $(key + 'Day').value, minutes: h * 60 + m }; }
+browser('browse', 'folder'); browser('browseLists', 'listFolder');
 $('pick').onclick = e => doing(e.target, 'pickSaid', async () => {
   const all = await ask('playlists');
   if (!all.length) { say('pickSaid', 'Plex has no playlists.'); return; }

@@ -35,3 +35,16 @@ function sure(text, yes) {
     document.body.append(d); d.showModal();
   });
 }
+/** Looking through the server's folders to fill a box, under the button that asks for it. */
+function browser(button, box, chosen) {
+  const where = el('b'), free = el('span', { className: 'quiet' }), inside = el('div', { className: 'folders' }), said = el('p', { className: 'said', id: button + 'Said' });
+  const use = el('button', { type: 'button', textContent: 'Use This Folder', onclick: () => { $(box).value = where.textContent; panel.hidden = true; if (chosen) chosen(); } });
+  const panel = el('div', { hidden: true }, el('p', {}, where, ' ', free), inside, el('div', { className: 'row' }, use, el('button', { type: 'button', textContent: 'Cancel', onclick: () => { panel.hidden = true; } })));
+  $(button).after(panel, said);
+  const go = (name, to) => el('button', { type: 'button', textContent: name, onclick: e => doing(e.target, said.id, () => open(to)) });
+  async function open(path) {
+    const f = await ask('folders', { path }), at = f.path; panel.hidden = false; where.textContent = at; free.textContent = f.free; say(said.id, '');
+    inside.replaceChildren(...(at === '/' ? [] : [go('↑ Up', at.replace(/\/[^/]*$/, '') || '/')]), ...f.inside.map(n => go(n, (at === '/' ? '' : at) + '/' + n)));
+  }
+  $(button).onclick = e => doing(e.target, said.id, () => open($(box).value.startsWith('/') ? $(box).value : '/').catch(() => open('/')));
+}

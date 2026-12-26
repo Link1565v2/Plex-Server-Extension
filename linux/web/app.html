@@ -4,7 +4,7 @@
 <header><img src="/mark.svg" alt=""><h1>StormKeeper</h1><span id="clock" class="quiet"></span><button id="leave" hidden>Sign Out</button></header>
 <main>
 <section class="card" id="first" hidden><h2>Choose a Password</h2>
-  <p class="quiet">The code is in the log of StormKeeper's container (or on the setup page's last step).</p>
+  <p class="quiet"><!--docker-->The code is in the log of StormKeeper's container (or on the setup page's last step).<!--installed-->The installer showed the code at its end. To see it again, run <code>sudo stormkeeper code</code> on the server.<!--end--></p>
   <form id="firstForm"><label class="field"><span>Code</span><input type="text" id="code" autocomplete="off" required></label>
   <label class="field"><span>Password</span><input type="password" id="new1" autocomplete="new-password" minlength="8" required></label>
   <label class="field"><span>The Same Again</span><input type="password" id="new2" autocomplete="new-password" required></label>
@@ -23,9 +23,10 @@
 <div id="backups" hidden><p id="space" class="quiet"></p><section class="card" id="list"></section><p id="listSaid" class="said"></p></div>
 <div id="settings" hidden><form id="prefs">
   <section class="card"><h2>Where Backups Go</h2>
-    <label class="field"><span>Folder</span><input type="text" id="folder" list="shared" placeholder="/backups" required></label>
-    <label class="field"><span>A Different Folder for Playlists (Optional)</span><input type="text" id="listFolder" list="shared"></label><datalist id="shared"></datalist>
-    <p class="quiet">Only folders shared with StormKeeper's container can be used. To share another, run the setup again.</p></section>
+    <label class="field"><span>Folder</span><input type="text" id="folder" list="shared" placeholder="<!--docker-->/backups<!--installed-->/mnt/backups/plex<!--end-->" required></label>
+    <button type="button" id="browse" hidden>Browse…</button>
+    <label class="field"><span>A Different Folder for Playlists (Optional)</span><input type="text" id="listFolder" list="shared"></label><button type="button" id="browseLists" hidden>Browse…</button><datalist id="shared"></datalist>
+    <p class="quiet"><!--docker-->Only folders shared with StormKeeper's container can be used. To share another, run the setup again.<!--installed-->Best on a different drive from Plex's own. A folder that isn't there yet is made, where StormKeeper is allowed to.<!--end--></p></section>
   <section class="card"><h2>When</h2><div id="plans"></div><p class="quiet">“Monthly” is the first such day of the month. Times are in <span id="zone"></span>.</p></section>
   <section class="card"><h2>In a Backup of Everything</h2>
     <label class="tick"><input type="checkbox" id="dated"> Plex's own dated copies of its databases</label>
