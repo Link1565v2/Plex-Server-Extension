@@ -87,7 +87,7 @@ Forgotten the password? `docker exec stormkeeper /app/StormKeeper reset-password
 
 # Stereo Sound
 
-It does what it does on Windows, described in [the main README](../README.md#stereo-sound), on its own tab. It's off until you
+It does what it does on Windows, described in [the full guide](../docs/GUIDE.md#stereo-sound), on its own tab. It's off until you
 turn it on, pick libraries, and say which folders it may change films in. Films anywhere else are never changed, and Plex's own
 data can't be.
 
