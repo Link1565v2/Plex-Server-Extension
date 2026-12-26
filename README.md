@@ -42,8 +42,8 @@ To put a backup back, pick it on the **Backups** tab and press **Restore…**.
   download it from Microsoft (60 MB) and install it, and Windows asks for permission.
 - You signed in to Windows, as that's when StormKeeper runs. A backup missed while you're away runs when you're next back.
 
-**On Linux?** There's an early version that makes backups and has Stereo Sound, for Plex installed or in Docker. It can't restore yet,
-and has no ready-made download, so you build it yourself: see [StormKeeper on Linux](linux/README.md).
+**On Linux?** There's an early version that makes backups and has Stereo Sound, for Plex installed or in Docker. It can't restore yet.
+The download for an installed Plex is with the [latest release](https://github.com/Link1565v2/StormKeeper-Public/releases/latest): see [StormKeeper on Linux](linux/README.md) for how to put it on.
 
 ## Find out more
 

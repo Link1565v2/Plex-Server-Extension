@@ -7,8 +7,10 @@
 # The release carries release.json (version, size, SHA-256, what's new, when it was built) and release.json.sig, its signature
 # by the project's own key (-Key; private\release-signing, never in git): the app only takes an update that has them.
 # The source of the ffmpeg in the setup goes on every release beside it, as its licence asks (tools\ffmpeg_source.ps1 makes it).
+# The two Linux downloads (tools\linux_package.ps1) go on it too, built from the code as it is now, with the .NET the setup has.
+# Their SHA-256 are in the notes, not in release.json: the Linux version doesn't update itself. -LinuxSource prints a hash of their code.
 # -Beta makes it a pre-release: only copies set to Beta take it.
-param([switch]$DryRun, [switch]$Source, [switch]$Beta, [string]$Key)
+param([switch]$DryRun, [switch]$Source, [switch]$LinuxSource, [switch]$Beta, [string]$Key)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $setup = "$root\dist\StormKeeperSetup.exe"
@@ -18,18 +20,21 @@ $tag = "v$v"
 function Skip($why) { Write-Host "No GitHub release: $why"; exit 0 }
 function Invoke-Git { $ErrorActionPreference = 'Continue'; $o = & git -C $root @args 2>&1; if ($LASTEXITCODE) { throw "git $args failed: $o" }; $o }
 
-function Get-Source {
-    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- src matching setup.iss tools/ffmpeg.json tools/dotnet.iss) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
+function Get-Source($of) {
+    $files = @(Invoke-Git ls-files --cached --others --exclude-standard -- @of) | Where-Object { $_ -and (Test-Path (Join-Path $root $_)) } | Sort-Object
     $all = foreach ($f in $files) { "$f " + (Get-FileHash -LiteralPath (Join-Path $root $f) -Algorithm SHA256).Hash }
     (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($all -join "`n"))) -Algorithm SHA256).Hash
 }
-if ($Source) { Get-Source; exit 0 }
+$ofSetup = 'src', 'matching', 'setup.iss', 'tools/ffmpeg.json', 'tools/dotnet.iss'
+$ofLinux = 'src', 'linux', 'branding/stormkeeper-mark.svg', 'LICENSE', 'tools/linux_package.ps1'
+if ($Source) { Get-Source $ofSetup; exit 0 }
+if ($LinuxSource) { Get-Source $ofLinux; exit 0 }
 
 if (-not (Test-Path $setup)) { Skip "there's no setup in dist (Inno Setup missing?)" }
 $set = (Get-Item $setup).VersionInfo.ProductVersion.Trim()
 if ($set -ne $v) { Skip "the setup in dist is $set, not $v" }
 $stamp = "$root\dist\built-from.txt"
-if (-not (Test-Path $stamp) -or (Get-Content $stamp -TotalCount 1).Trim() -ne (Get-Source)) { Skip "the setup in dist wasn't built from the code as it is now (run publish.ps1 again)" }
+if (-not (Test-Path $stamp) -or (Get-Content $stamp -TotalCount 1).Trim() -ne (Get-Source $ofSetup)) { Skip "the setup in dist wasn't built from the code as it is now (run publish.ps1 again)" }
 if (-not $Key) { $Key = "$root\private\release-signing\plex-server-extension-release-key.pem" }
 if (-not (Test-Path $Key)) { Skip "the signing key isn't at $Key (copy it back from your backup). A release without it would never be taken by the app" }
 $built = Get-Content $stamp | Select-Object -Index 1
@@ -38,6 +43,18 @@ $ff = Get-Content "$root\tools\ffmpeg.json" -Raw | ConvertFrom-Json
 $source_ = "$root\dist\ffmpeg-$($ff.version)-source.zip"
 & "$PSScriptRoot\ffmpeg_source.ps1" -Check
 if ($LASTEXITCODE) { Skip "the source of the ffmpeg in the setup isn't in dist, or isn't all there (run tools\ffmpeg_source.ps1). Its licence asks for it beside the setup" }
+$linux = 'StormKeeper-linux-x64.tar.gz', 'StormKeeper-linux-arm64.tar.gz'
+$its = @(if (Test-Path "$root\dist\linux-built-from.txt") { Get-Content "$root\dist\linux-built-from.txt" })
+if ($its.Count -lt 5 -or $its[0] -ne (Get-Source $ofLinux)) { Skip "the Linux downloads aren't in dist, or weren't built from the code as it is now (run tools\linux_package.ps1)" }
+if ($its[1] -ne $v) { Skip "the Linux downloads are $($its[1]), not $v (the version is in linux\StormKeeper.Linux.csproj too)" }
+$net = (Select-String -Path "$root\tools\dotnet.iss" -Pattern '^#define DotNetVersion "(.*)"$').Matches[0].Groups[1].Value
+if ($its[2] -ne $net) { Skip "the Linux downloads have .NET $($its[2]) in them, and the setup's is ${net}: install the .NET SDK that comes with $net, then run tools\linux_package.ps1" }
+$hashes = @{}
+foreach ($f in $linux) {
+    if (-not (Test-Path "$root\dist\$f")) { Skip "$f isn't in dist (run tools\linux_package.ps1)" }
+    $hashes[$f] = (Get-FileHash "$root\dist\$f" -Algorithm SHA256).Hash
+    if ("$($hashes[$f]) $f" -notin $its) { Skip "$f isn't as it was made (run tools\linux_package.ps1)" }
+}
 $url = (& git -C $root remote get-url origin 2>$null)
 if ($LASTEXITCODE -or $url -notmatch 'github\.com[/:]([^/]+)/([^/.]+?)(\.git)?$') { Skip 'this folder has no GitHub remote' }
 $repo = "$($Matches[1])/$($Matches[2])"
@@ -64,10 +81,24 @@ $notes = @"
 ### Changes$(if ($last) { " since $last" })
 $($changes -join "`n")
 
-### Install
+### Install on Windows
 Download **StormKeeperSetup.exe** and run it. It installs for the current user (no admin needed for StormKeeper itself) and updates an installed copy in place, keeping its settings. It needs Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64): if that's missing, the setup offers to download and install it, and Windows asks for permission. [FFmpeg](https://ffmpeg.org) $($ff.version), for Stereo Sound, is inside.
 
 SHA-256: ``$hash``
+
+### Install on Linux
+An early version, for a Plex that's installed on the machine: it makes backups and has Stereo Sound, but can't restore yet. For most processors, on the server:
+
+``````
+curl -LO https://github.com/$repo/releases/download/$tag/$($linux[0])
+tar xzf $($linux[0])
+sudo sh stormkeeper/install.sh
+``````
+
+For ARM64, it's **$($linux[1])**, which hasn't been tried on a real machine yet. To update, do the same again: settings and backups stay. The [Linux guide](https://github.com/$repo/blob/$tag/linux/README.md) has the rest, and what to do if Plex is in Docker.
+
+SHA-256, x64: ``$($hashes[$linux[0]])``
+SHA-256, ARM64: ``$($hashes[$linux[1]])``
 
 ### FFmpeg's source
 The setup has ``ffmpeg.exe`` and ``ffprobe.exe`` in it: programs of their own, under the [GNU GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html). Their source, with that of the libraries in them, is **ffmpeg-$($ff.version)-source.zip** below. You don't need it to use StormKeeper.
@@ -75,9 +106,9 @@ The setup has ``ffmpeg.exe`` and ``ffprobe.exe`` in it: programs of their own, u
 
 # Signed before anything's pushed, and checked with the key the app has: a wrong key stops it here.
 & "$PSScriptRoot\sign_release.ps1" -Setup $setup -Version $v -Built $built -Notes ($changes -join "`n") -Beta:$Beta -Key $Key -Out "$root\dist"
-$files = $setup, "$root\dist\release.json", "$root\dist\release.json.sig", $source_
+$files = $setup, "$root\dist\release.json", "$root\dist\release.json.sig", $source_ + ($linux | ForEach-Object { "$root\dist\$_" })
 
-if ($DryRun) { Write-Host "Would push main to $repo and release $tag with $setup.`n`n$notes"; exit 0 }
+if ($DryRun) { Write-Host "Would push main to $repo and release $tag with these files:`n$(($files | ForEach-Object { "  $(Split-Path $_ -Leaf), $([math]::Round((Get-Item $_).Length / 1MB, 1)) MB" }) -join "`n")`n`n$notes"; exit 0 }
 
 # Made as a draft, and only shown to anyone once the setup and its signed list are on it.
 Invoke-Git push -q origin main | Out-Null

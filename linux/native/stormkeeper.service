@@ -1,7 +1,7 @@
 # Made by StormKeeper's installer. To change something, use: sudo systemctl edit stormkeeper
 [Unit]
 Description=StormKeeper, backups for Plex Media Server
-Documentation=https://github.com/StormAmp/StormKeeper
+Documentation=https://github.com/Link1565v2/StormKeeper-Public/blob/main/linux/README.md
 Wants=network-online.target
 After=network-online.target plexmediaserver.service
 

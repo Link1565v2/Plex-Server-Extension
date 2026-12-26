@@ -8,7 +8,7 @@
     <AssemblyName>StormKeeper</AssemblyName>
     <RootNamespace>PlexBackupApp</RootNamespace>
     <Product>StormKeeper</Product>
-    <Version>1.15.0</Version>
+    <Version>1.16.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>

@@ -3,6 +3,7 @@
 # committed there, and the small Python its installer uses, so both come from a StormAmp checkout: -StormAmp <folder>, or
 # the folder named in stormamp-checkout.txt beside this script (not in git), or ..\StormAmp.
 # ffmpeg and ffprobe go in the setup too: Gyan's build, the version and SHA-256 in tools\ffmpeg.json, kept in cache\.
+# A release has the Linux downloads too (tools\linux_package.ps1), so they're made as well, but not with -NoRelease.
 # -Beta makes the release a pre-release: only copies set to Beta take it.
 param([string]$StormAmp, [switch]$NoRelease, [switch]$Beta)
 $ErrorActionPreference = 'Stop'
@@ -75,4 +76,4 @@ if (Test-Path $iscc) {
 Get-ChildItem "$PSScriptRoot\dist" | Format-Table Name, Length
 
 # A new version goes on GitHub as a release by itself (tools\release.ps1: once per version, committed work only).
-if (-not $NoRelease) { & "$PSScriptRoot\tools\release.ps1" -Beta:$Beta }
+if (-not $NoRelease) { & "$PSScriptRoot\tools\linux_package.ps1"; & "$PSScriptRoot\tools\release.ps1" -Beta:$Beta }

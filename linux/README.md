@@ -10,10 +10,14 @@ Restoring, and stopping and starting Plex, are only on Windows so far.
 # Plex installed on the machine
 
 It needs systemd and glibc, so Debian, Ubuntu, Fedora and most others, but not Alpine; and an x64 or ARM64 processor. .NET is
-inside. `tools\linux_package.ps1` makes the downloads, in `dist`. On the server:
+inside. On the server:
 
+    curl -LO https://github.com/Link1565v2/StormKeeper-Public/releases/latest/download/StormKeeper-linux-x64.tar.gz
     tar xzf StormKeeper-linux-x64.tar.gz
     sudo sh stormkeeper/install.sh
+
+On ARM64, use `StormKeeper-linux-arm64.tar.gz` instead. Both are with the [latest release](https://github.com/Link1565v2/StormKeeper-Public/releases/latest),
+and `tools\linux_package.ps1` makes them, in `dist`, if you'd rather build your own.
 
 It finds Plex, asks where backups should go, which port to use and whether other computers may open the page, tries it all, and
 only then installs. At its end it shows the page's address and the code for choosing a password. `--help` lists what can be
@@ -23,7 +27,7 @@ said beforehand instead. Plex is never changed, stopped or restarted.
   Plex's folder: systemd keeps it from writing there.
 - **Another folder for backups** is chosen in Settings, with Browse. Where StormKeeper isn't allowed to write,
   `sudo stormkeeper folder /mnt/backups/plex` makes one it can use.
-- **To update,** unpack the new download and run its installer again. Settings, password and backups stay, and if the new one
+- **To update,** download and unpack the new version and run its installer again. Settings, password and backups stay, and if the new one
   doesn't start, the old one is put back. Run it again too if Plex's data folder has moved.
 - **Stereo Sound** needs FFmpeg, which the installer offers to install where there's `apt` (or say `--ffmpeg`), and leave to
   change the films: see [below](#stereo-sound).

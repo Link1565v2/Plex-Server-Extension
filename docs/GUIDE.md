@@ -175,14 +175,14 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
   StormKeeper, so look at [its list](https://ffmpeg.org/security.html) now and then.
 - `publish.ps1` makes `dist\StormKeeper.exe` and `dist\StormKeeperSetup.exe`. It takes StormAmp's matcher (`matcher.py`,
   `textsearch.py`, `parsers.py`, as last committed) and the small Python StormAmp's installer uses from a StormAmp checkout (`-StormAmp <folder>`).
-  Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup attached
+  Then, for a version number not released yet, it pushes `main` and makes the GitHub release with the setup and the two Linux downloads attached
   (`tools\release.ps1`, which can also be run alone; `-DryRun` shows what it would do). It does nothing if anything is
-  not committed, or if the setup in `dist` wasn't built from the code as it is now, and `publish.ps1 -NoRelease` skips
+  not committed, or if the setup or the Linux downloads in `dist` weren't built from the code as it is now, and `publish.ps1 -NoRelease` skips
   it. The release only shows once the setup and its signed list are on it. `-Beta` makes it a pre-release, for copies set to Beta (each
   needs a version number of its own).
 - The .NET Desktop Runtime the setup offers is the one in `tools\dotnet.iss`: its version, address and SHA-256. `publish.ps1` won't build a
   release unless that's Microsoft's newest; `tools\dotnet_runtime.ps1 -Update` writes the newest there, once its SHA-512 and Microsoft's
-  signature are right. To move to a later .NET, change `DotNetMajor` there first, and `TargetFramework` in the project.
+  signature are right. The Linux downloads have .NET inside, which comes from the SDK that builds them: a release needs it to be that same version. To move to a later .NET, change `DotNetMajor` there first, and `TargetFramework` in the project.
 - Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
   safe**: without it no installed copy would take another update. Without the key there's no release.
 - `tools\make_brand.ps1` draws the icon and everything in `branding`, to go with StormAmp's.
