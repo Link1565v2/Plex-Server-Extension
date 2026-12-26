@@ -6,11 +6,12 @@
 <section class="card" id="codeBox" hidden><h2>Enter the Code</h2><p class="quiet">It's where you started the setup, or in the log of its container.</p>
   <form id="codeForm"><label class="field"><span>Code</span><input type="text" id="code" autocomplete="off" required></label><button class="main">Continue</button></form><p id="codeSaid" class="said"></p></section>
 <form id="steps" hidden>
-<section class="card"><h2>1. Plex</h2><p class="quiet">Plex's container is only looked at, never changed or restarted.</p><div id="found"></div><button type="button" id="again">Look Again</button><p id="foundSaid" class="said"></p>
+<section class="card"><h2>1. Plex</h2><p class="quiet">Plex's container is only looked at, never changed or restarted.</p>
+  <p class="quiet">This is only for a Plex that's in Docker too. If Plex is installed on this machine itself, close this setup and <a href="https://github.com/Link1565v2/StormKeeper-Public#which-one-do-i-need" target="_blank" rel="noopener">install StormKeeper itself</a> instead.</p><div id="found"></div><button type="button" id="again">Look Again</button><p id="foundSaid" class="said"></p>
   <label class="field"><span>Plex's Address, as StormKeeper Reaches It</span><input type="text" id="plexUrl" required></label></section>
 <section class="card"><h2>2. Where Backups Go</h2><label class="field"><span>A Folder on This Machine</span><input type="text" id="backups" placeholder="/mnt/backups/plex" required></label>
   <button type="button" id="browse" hidden>Browse…</button>
-  <p class="quiet">Best on a different drive from Plex's own.</p></section>
+  <p class="quiet">Best on a different drive from Plex's own. <span id="windowsFolder" hidden>Make the folder in Windows first, then type where it is.</span></p></section>
 <section class="card"><h2>3. Stereo Sound (Optional)</h2>
   <p class="quiet">Stereo Sound gives films in surround a stereo track with clear voices, by replacing each with a copy. It's off until you turn it on later, on its own tab. For it to work, tick the folders whose films it may change. The rest can only be read.</p>
   <div id="media"></div><label class="field"><span>Your Language</span><select id="language"></select></label><p id="languageFrom" class="quiet"></p></section>

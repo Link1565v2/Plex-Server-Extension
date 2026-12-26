@@ -89,7 +89,7 @@ SHA-256: ``$hash``
 ### Install on Linux
 **StormKeeper is developed for Windows first, and the Linux version has only been tested on Debian.** If anything goes wrong, please [report it](https://github.com/$repo/issues).
 
-An early version, for a Plex that's installed on the machine: it makes backups and has Stereo Sound, but can't restore yet. For most processors, on the server:
+An early version, for a Plex that's installed on the machine (for one in Docker, see below): it makes backups and has Stereo Sound, but can't restore yet. For most processors, on the server:
 
 ``````
 curl -LO https://github.com/$repo/releases/download/$tag/$($linux[0])
@@ -97,10 +97,13 @@ tar xzf $($linux[0])
 sudo sh stormkeeper/install.sh
 ``````
 
-For ARM64, it's **$($linux[1])**, which hasn't been tried on a real machine yet. To update, do the same again: settings and backups stay. The [Linux guide](https://github.com/$repo/blob/$tag/linux/README.md) has the rest, and what to do if Plex is in Docker.
+For ARM64, it's **$($linux[1])**, which hasn't been tried on a real machine yet. To update, do the same again: settings and backups stay. The [Linux guide](https://github.com/$repo/blob/$tag/linux/README.md) has the rest.
 
 SHA-256, x64: ``$($hashes[$linux[0]])``
 SHA-256, ARM64: ``$($hashes[$linux[1]])``
+
+### If Plex is in Docker, on Linux or Windows
+Use the Docker version, and only then: with a Plex that's installed, use one of the above. The image is ``ghcr.io/$($repo.ToLower() -replace '/.*')/stormkeeper:$v``, there a few minutes after this release. How to set it up: [Plex in Docker](https://github.com/$repo/blob/$tag/linux/README.md#plex-in-docker), or [Docker Desktop on Windows](https://github.com/$repo/blob/$tag/linux/README.md#docker-desktop-on-windows).
 
 ### FFmpeg's source
 The setup has ``ffmpeg.exe`` and ``ffprobe.exe`` in it: programs of their own, under the [GNU GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html). Their source, with that of the libraries in them, is **ffmpeg-$($ff.version)-source.zip** below. You don't need it to use StormKeeper.

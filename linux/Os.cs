@@ -180,6 +180,9 @@ public static class Mounts
     /// (the rest of the machine is for Browse).</summary>
     public static List<string> ForBackups() => Os.InContainer ? Writable().OrderBy(m => m != "/backups").ToList() : new[] { Environment.GetEnvironmentVariable("STORMKEEPER_BACKUPS") }.Where(f => !string.IsNullOrEmpty(f)).ToList();
 
+    /// <summary>A folder of Windows' or a Mac's, which Docker Desktop hands on to its containers: SQLite's locks can't be counted on there.</summary>
+    public static bool HandedOn(string path) => Os.InContainer && Of(path)?.Type is "9p" or "drvfs" or "virtiofs" or "fakeowner" or "fuse.grpcfuse" or "grpcfuse" or "fuse.osxfs" or "osxfs";
+
     static readonly string[] System_ = { "/proc", "/sys", "/dev", "/etc", "/run", "/tmp", "/var/run" };
     /// <summary>The folders shared with this container to be written to, but for StormKeeper's own and any with Plex's data in.</summary>
     public static List<string> Writable() => All().Where(m => m.Writable && m.Top != "/" && !System_.Any(s => m.Top == s || m.Top.StartsWith(s + "/")) && !Files.Same(m.Top, Env.Data)

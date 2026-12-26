@@ -24,7 +24,8 @@ async function look() {
   $('found').replaceChildren(...f.all.map((p, i) => el('label', { className: 'choice' }, el('input', { type: 'radio', name: 'plex', value: p.name, checked: i === 0, onchange: () => { $('plexUrl').value = p.url; shelves(p); } }), ` ${p.name} (${p.image})${p.running ? '' : ', stopped'}`,
     ...p.folders.map(x => el('small', { className: 'quiet', textContent: x })),
     p.unnamed ? el('small', { className: 'bad', textContent: "Plex's library is in a volume without a name. When Plex's container is made again (to update it, say), Plex starts with a new one, and StormKeeper has to be set up again to see it." }) : null)));
-  say('foundSaid', f.all.length ? '' : "No Plex container was found. Is Plex running in Docker on this machine?");
+  say('foundSaid', f.all.length ? '' : f.installed ? "Plex is installed on this machine, not in Docker. Close this setup and install StormKeeper itself instead: the link above has it." : "No Plex container was found. Is Plex running in Docker on this machine? If it's installed instead, use the link above.");
+  if (f.windows) { $('backups').placeholder = 'D:\\Backups\\Plex'; $('windowsFolder').hidden = false; }
   if (f.all.length) $('plexUrl').value = f.all[0].url;
   $('browse').hidden = !f.browse; if (!$('zone').value) $('zone').value = f.zone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   $('make').textContent = f.again ? 'Set StormKeeper Up Again' : 'Set Up StormKeeper';

@@ -18,7 +18,23 @@ you need it.
 - **Stereo Sound** adds a stereo track with clear voices to films and episodes in surround, in the language you
   choose. Off until you turn it on.
 
+## Which one do I need?
+
+It goes by how Plex is running: installed with installed, Docker with Docker.
+
+| Plex is… | Use | How |
+|---|---|---|
+| installed on Windows | StormKeeper for Windows | [Get started](#get-started), below |
+| installed on Linux | StormKeeper for Linux | [Plex installed on the machine](linux/README.md#plex-installed-on-the-machine) |
+| in Docker, on Linux | StormKeeper's Docker version | [Plex in Docker](linux/README.md#plex-in-docker) |
+| in Docker, on Windows | StormKeeper's Docker version | [Docker Desktop on Windows](linux/README.md#docker-desktop-on-windows) |
+
+**Don't mix them.** The Docker version is only for a Plex that's in Docker too, also on Windows. If Plex is installed, install StormKeeper.
+Only the Windows one can restore backups and keep Plex running so far.
+
 ## Get started
+
+This is for a Plex that's installed on Windows.
 
 1. **Download** `StormKeeperSetup.exe` from the [latest release](https://github.com/Link1565v2/StormKeeper-Public/releases/latest).
 2. **Install it** on the computer Plex runs on. The setup isn't signed with a paid certificate, so Windows may warn you about it:
@@ -44,14 +60,14 @@ To put a backup back, pick it on the **Backups** tab and press **Restore…**.
 
 ## On Linux
 
-There's an early version for Plex on Linux. It makes backups and has Stereo Sound, but can't restore, or start Plex again if it stops, yet.
+There's an early version for Plex on Linux, installed or in Docker, and for Plex in Docker on Windows. It makes backups and has Stereo Sound, but can't restore, or start Plex again if it stops, yet.
 
 > [!NOTE]
 > StormKeeper is developed for Windows first, and the Linux version has only been tested on Debian. If anything goes wrong, on any
 > system, please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues).
 
 - **Plex installed on the machine:** the download is with the [latest release](https://github.com/Link1565v2/StormKeeper-Public/releases/latest).
-- **Plex in Docker:** you build the image yourself for now.
+- **Plex in Docker:** there's a ready-made image, `ghcr.io/link1565v2/stormkeeper`.
 
 [StormKeeper on Linux](linux/README.md) has the steps for both.
 

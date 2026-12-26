@@ -155,7 +155,7 @@ partial class MainForm : Form
             c.go.Text = "Back Up Now";
             c.go.Enabled = runner.Busy == null;
         }
-        plex.Text = Plex.Found ? $"Plex's data folder: {Plex.DataFolder}" : $"Plex's library wasn't found in {Plex.DataFolder}";
+        plex.Text = Plex.Found ? $"Plex's data folder: {Plex.DataFolder}" : $"Plex's library wasn't found in {Plex.DataFolder}. If Plex is in Docker, it needs StormKeeper's Docker version, not this one.";
         plex.ForeColor = Plex.Found ? Quiet : Bad;
     }
 
