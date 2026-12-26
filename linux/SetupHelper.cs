@@ -17,7 +17,6 @@ public static class SetupHelper
 
     public record Plan(string Plex, string Backups, int Port, string PlexUrl, string Zone);
     public record Found(string Id, string Name, string Image, bool Running, bool Network, List<string> Folders);
-    record At(string Path);
 
     // ------------------------------------------------------------ the trial run, inside a container like the one to be made
     public class Report { public string Plex { get; set; } public string Backups { get; set; } public string Address { get; set; } public string Folder { get; set; } public string Free { get; set; } }
@@ -220,17 +219,10 @@ public static class SetupHelper
                 all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c) }; })
             };
         });
-        app.MapPost("/api/folders", (At at) =>
+        app.MapPost("/api/folders", (Web.At at) =>
         {
             if (!Directory.Exists(HostRoot)) return Web.No("This machine's folders weren't shared with the setup, so type the path.");
-            string path = Path.GetFullPath("/" + (at.Path ?? "").Trim('/'));
-            var d = new DirectoryInfo(HostRoot + path);
-            if (!d.Exists) return Web.No("That folder isn't there.");
-            // (a link leads somewhere in this container, not on the machine, so links aren't followed)
-            var inside = d.EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden, IgnoreInaccessible = true })
-                .Select(x => x.Name).Where(n => path != "/" || n is not ("proc" or "sys" or "dev" or "run" or "boot" or "tmp")).Order(StringComparer.OrdinalIgnoreCase).Take(1000).ToList();
-            var space = Files.Space(d.FullName);
-            return Results.Ok(new { path, inside, free = space.total > 0 ? Text.Size(space.free) + " free" : "" });
+            return Web.Folders(HostRoot, at);
         });
         app.MapPost("/api/try", (Plan p) => { lock (gate) return Try(docker, p); });
         app.MapPost("/api/compose", (Plan p) => new { text = Compose(p, Image(docker), Join(docker, p)) });
@@ -249,7 +241,7 @@ public static class SetupHelper
             return new { port = p.Port, code };
         });
         app.MapPost("/api/close", () => { _ = Task.Run(async () => { await Task.Delay(500); app.Lifetime.StopApplication(); }); });
-        Web.SayCode(door.Code, "StormKeeper's setup is ready. It has control of Docker while it's open, so close it when you're done.");
+        Web.SayCode(door.Code, "StormKeeper's setup is ready. It has control of Docker while it's open, so close it when you're done.", port);
         app.Run();
         return 0;
     }

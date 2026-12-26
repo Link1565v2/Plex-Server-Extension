@@ -7,7 +7,7 @@ namespace PlexBackupApp;
 /// <summary>StormKeeper's page, and what it asks for.</summary>
 public static class Web
 {
-    /// <summary>What belongs to this container rather than to the backups.</summary>
+    /// <summary>What belongs to this StormKeeper rather than to the backups.</summary>
     public class Server { public string PlexUrl { get; set; } }
     const string ServerFile = "server.json";
 
@@ -17,13 +17,38 @@ public static class Web
     record Pass(string Code, string Password, string Old);
     record Which(string Name);
     record Address(string Url);
+    public record At(string Path);
+
+    /// <summary>The page says some things one way in a container and another way installed: &lt;!--docker-->…&lt;!--installed-->…&lt;!--end-->.</summary>
+    static string Words(string html) => System.Text.RegularExpressions.Regex.Replace(html, "<!--docker-->(.*?)<!--installed-->(.*?)<!--end-->", m => m.Groups[Os.InContainer ? 1 : 2].Value, System.Text.RegularExpressions.RegexOptions.Singleline);
+
+    /// <summary>The folders inside one, for Browse.</summary>
+    /// <param name="root">Where the machine's own folders are: "" when they're just there.</param>
+    public static IResult Folders(string root, At at)
+    {
+        string path = Path.GetFullPath("/" + (at.Path ?? "").Trim('/'));
+        var d = new DirectoryInfo(root + path);
+        if (!d.Exists) return No("That folder isn't there, or StormKeeper isn't allowed to look in it.");
+        // (in a container a link leads somewhere in there, not on the machine, so links aren't followed)
+        var skip = FileAttributes.Hidden | (root == "" ? 0 : FileAttributes.ReparsePoint);
+        string[] system = root == "" ? new[] { "proc", "sys", "dev", "boot", "tmp" } : new[] { "proc", "sys", "dev", "run", "boot", "tmp" };
+        var inside = d.EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = skip, IgnoreInaccessible = true })
+            .Select(x => x.Name).Where(n => path != "/" || !system.Contains(n)).Order(StringComparer.OrdinalIgnoreCase).Take(1000).ToList();
+        var space = Files.Space(d.FullName);
+        return Results.Ok(new { path, inside, free = space.total > 0 ? Text.Size(space.free) + " free" : "" });
+    }
+
+    /// <summary>The one address to answer on (127.0.0.1: only this machine), or null for all. In a container that's for Docker to say.</summary>
+    public static IPAddress Only => !Os.InContainer && IPAddress.TryParse(Environment.GetEnvironmentVariable("STORMKEEPER_LISTEN"), out var a) ? a : null;
 
     /// <summary>The page's files, the same safe headers on every answer, and nothing from other sites taken for the page's own.</summary>
     public static WebApplication Make(int port, SignIn door, string page)
     {
-        var b = WebApplication.CreateSlimBuilder();
+        // (it would otherwise watch every folder under the one it was started in for changes to its settings files, which it
+        // hasn't any of. That's /: the whole machine)
+        var b = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = new[] { "--hostBuilder:reloadConfigOnChange=false" } });
         b.Logging.ClearProviders();
-        b.WebHost.ConfigureKestrel(k => { k.ListenAnyIP(port); k.Limits.MaxRequestBodySize = 256 << 10; k.AddServerHeader = false; });
+        b.WebHost.ConfigureKestrel(k => { if (Only is IPAddress one) k.Listen(one, port); else k.ListenAnyIP(port); k.Limits.MaxRequestBodySize = 256 << 10; k.AddServerHeader = false; });
         b.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         b.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(3));
         var app = b.Build();
@@ -50,6 +75,7 @@ public static class Web
         {
             using var s = typeof(Web).Assembly.GetManifestResourceStream("web/" + name);
             var m = new MemoryStream(); s.CopyTo(m); var bytes = m.ToArray();
+            if (type == "text/html") bytes = System.Text.Encoding.UTF8.GetBytes(Words(System.Text.Encoding.UTF8.GetString(bytes)));
             app.MapGet(at, () => Results.Bytes(bytes, type + (type[0] == 't' ? "; charset=utf-8" : "")));
         }
         app.MapGet("/health", () => "ok");
@@ -71,9 +97,10 @@ public static class Web
 
     public static IResult No(string error) => Results.Json(new { error }, statusCode: 400);
 
-    public static void SayCode(string code, string what)
+    public static void SayCode(string code, string what, int port)
     {
-        Console.WriteLine($"\n  ------------------------------------------------------------\n  {what}\n  Open http://<this server's address>:<the port you gave it> and enter the code:  {code}\n  ------------------------------------------------------------\n");
+        string at = Os.InContainer ? "http://<this server's address>:<the port you gave it>" : $"http://{Only?.ToString() ?? "<this server's address>"}:{port}";
+        Console.WriteLine($"\n  ------------------------------------------------------------\n  {what}\n  Open {at} and enter the code:  {code}\n  ------------------------------------------------------------\n");
     }
 
     static string CleanUrl(string url)
@@ -156,9 +183,11 @@ public static class Web
             return new
             {
                 prefs = new Prefs(s.Folder, s.PlaylistFolder, s.Full, s.Database, s.Playlists, s.KeepFull, s.KeepDatabase, s.KeepPlaylists, s.IncludeDated, s.IncludeCache, s.IncludeLogs, s.PlaylistCsv, s.PlaylistM3u, s.PlaylistNew, s.PlaylistPicks, Env.PlexUrl),
-                folders = Mounts.ForBackups()
+                folders = Mounts.ForBackups(), browse = !Os.InContainer
             };
         });
+        // (in a container there'd only be its own folders to look at)
+        if (!Os.InContainer) app.MapPost("/api/folders", (At at) => Folders("", at));
         app.MapPost("/api/settings", (Prefs n) =>
         {
             var s = runner.Settings.Copy();
@@ -170,7 +199,7 @@ public static class Web
             var folders = lists == "" ? new[] { folder } : new[] { folder, lists };
             if (n.Anyway) Marker.Forget();
             foreach (var f in folders)
-                if (BackupJob.WhyNotFolder(f) is string no) return Results.Json(new { error = no, anyway = Path.IsPathFullyQualified(f) && Marker.WhyNot(f) == no }, statusCode: 400);
+                if (BackupJob.WhyNotFolder(f) is string no) return Results.Json(new { error = no + (Os.InContainer || !no.StartsWith("That folder can't be written to") ? "" : $" To let StormKeeper use it, run this on the server: sudo stormkeeper folder '{f.Replace("'", "'\\''")}'"), anyway = Path.IsPathFullyQualified(f) && Marker.WhyNot(f) == no }, statusCode: 400);
             s.Folder = folder; s.PlaylistFolder = lists;
             s.Full = n.Full; s.Database = n.Database; s.Playlists = n.Playlists;
             s.KeepFull = n.KeepFull; s.KeepDatabase = n.KeepDatabase; s.KeepPlaylists = n.KeepPlaylists;
@@ -197,11 +226,11 @@ public static class Web
 
         Log.Write($"StormKeeper {Program.Version} started");
         if (Os.InContainer && Mounts.Of(Env.Data)?.Top == "/") Log.Write($"Warning: {Env.Data} isn't shared or kept in a volume, so the settings and password are lost when this container is made again.");
-        if (!door.Chosen) SayCode(door.Code, "Welcome to StormKeeper. It needs a password before it can be used.");
+        if (!door.Chosen) SayCode(door.Code, "Welcome to StormKeeper. It needs a password before it can be used.", port);
         runner.ClearUp();
         Look();
         using var clock = new Timer(_ => { try { runner.Tick(DateTime.Now); } catch (Exception e) { Log.Write("The schedule: " + e.Message); } }, null, 10_000, 10_000);
-        // (Docker gives ten seconds: a backup part way is cancelled and cleared, and what can't be in time is at the next start)
+        // (Docker gives ten seconds, and the installed service twenty: a backup part way is cancelled and cleared, and what can't be in time is at the next start)
         app.Lifetime.ApplicationStopping.Register(() =>
         {
             clock.Change(Timeout.Infinite, Timeout.Infinite);

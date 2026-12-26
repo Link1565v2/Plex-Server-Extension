@@ -4,7 +4,7 @@ using System.Text;
 
 namespace PlexBackupApp;
 
-/// <summary>One password for the page. Until it's chosen, a code from the container's log is asked for, so whoever finds
+/// <summary>One password for the page. Until it's chosen, a code from its log is asked for, so whoever finds
 /// the page first on the network can't take it. The password is kept only as a salted hash, and so is each sign-in.</summary>
 public class SignIn
 {
@@ -75,7 +75,7 @@ public class SignIn
         {
             if (Code == null) return "A password has been chosen already. Sign in with it.";
             if (Wait(who) is string wait) return wait;
-            if (!Same((code ?? "").Trim().ToUpperInvariant().Replace("-", ""), Code.Replace("-", ""))) { Wrong(who); return "That isn't the code. It's in the log of StormKeeper's container."; }
+            if (!Same((code ?? "").Trim().ToUpperInvariant().Replace("-", ""), Code.Replace("-", ""))) { Wrong(who); return "That isn't the code. " + (Os.InContainer ? "It's in the log of StormKeeper's container." : "To see it, run: sudo stormkeeper code"); }
             if (!keep) return Begin(out token);
             if (WhyNot(password) is string why) return why;
             Set(password);

@@ -1,0 +1,36 @@
+# Made by StormKeeper's installer. To change something, use: sudo systemctl edit stormkeeper
+[Unit]
+Description=StormKeeper, backups for Plex Media Server
+Documentation=https://github.com/StormAmp/StormKeeper
+Wants=network-online.target
+After=network-online.target plexmediaserver.service
+
+[Service]
+# (whoever owns Plex's settings: nobody else may read them)
+User=@USER@
+Group=@GROUP@
+EnvironmentFile=/etc/stormkeeper.conf
+Environment=DOTNET_EnableDiagnostics=0
+WorkingDirectory=/opt/stormkeeper/bin
+ExecStart=/opt/stormkeeper/bin/StormKeeper
+StateDirectory=stormkeeper
+StateDirectoryMode=0700
+UMask=0027
+Nice=10
+Restart=on-failure
+RestartSec=10
+# (a backup part way is cancelled and cleared away)
+TimeoutStopSec=20
+
+# It can read Plex's folder, never write there, nor to the system's own.
+ReadOnlyPaths="@PLEX@"
+ProtectSystem=full
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
