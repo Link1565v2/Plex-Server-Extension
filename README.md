@@ -35,14 +35,25 @@ Off until it's turned on.
 
 ![The Stereo Sound tab: how many are done and to do, the hours it runs, which libraries, and the sound settings](docs/screenshots/stereo-sound.png)
 
-- **Which tracks.** The one that plays first, if it's surround; and English, if it's there only in surround.
-- **English first** (can be turned off): in the files it does, English is put first and is the one that plays by default.
-  Files where English already would play aren't touched just for that, unless the second tick says so: Plex picks the first
-  English track by itself when the account's language is English.
-- **Several English dubs** (going by the tracks' titles): the first one stays the one that plays, and the new track is made
+- **Which tracks.** The one that plays first, if it's surround; and your language, if it's there only in surround.
+- **Your language.** A new install starts with the one Windows is shown in (English, if that isn't in the list), and any of
+  about 50 can be chosen. One set up before there was a choice stays with English.
+- **Kinds of a language.** Spanish, Portuguese, French, Chinese and Dutch can be chosen by kind: Spain or Latin America,
+  Portugal or Brazil, France or Canada, Mandarin or Cantonese, Netherlands or Belgium. Many files only say "Spanish", though.
+  The kind is told by a fuller language code (`es-419`) or the track's title ("Latino", "VFQ"), where there is one. A track
+  that says it's your kind is used first, then one that doesn't say, then any other of that language (but never Cantonese for
+  Mandarin, or the other way round). The new track's title says which kind it is.
+- **Your language first** (can be turned off): in the files it does, it's put first and is the one that plays by default.
+  Files where it already would play aren't touched just for that, unless the second tick says so: Plex picks the first
+  track in the account's language by itself. (It doesn't tell kinds apart, so a file where another kind comes first is put
+  in order.) A file without your language is left in its own order.
+- **Changing the language later** asks what to do with the films already there: leave them, and those of them still to do, with
+  the language they had, or look at them all again. **Do Those Too…** changes your mind later. A stereo track that's
+  already been added stays.
+- **Several dubs in your language** (going by the tracks' titles): the first one stays the one that plays, and the new track is made
   from it. Another dub isn't put before it for being in stereo.
-- **Subtitles** are marked to match (in MKVs): with English sound, only the forced, or signs and songs, ones come on, else
-  none; with no English sound, the full English ones. All of them stay in the file.
+- **Subtitles** are marked to match (in MKVs): with sound in your language, only the forced, or signs and songs, ones
+  come on, else none; with no such sound, the full ones in your language. All of them stay in the file.
 - **Nothing's replaced on trust.** The new file is made beside the original, then both are compared: every picture and
   sound track has to be the same, byte for byte, with the HDR details, the right length and in step; and every subtitle,
   font and chapter has to be there (those are counted, not compared). If anything differs, the original stays.

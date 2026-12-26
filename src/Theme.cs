@@ -406,7 +406,16 @@ static class Msg
         return d.ShowDialog(owner);
     }
 
-    public static Form Make(string text, string title, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton first, bool owned)
+    /// <summary>A question with answers of its own. Which was pressed, from 0: the last one when it's closed.</summary>
+    public static int Ask(IWin32Window owner, string text, string title, int first, params string[] answers)
+    {
+        using var d = Make(text, title, MessageBoxButtons.OK, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1, owner != null, answers, first);
+        SystemSounds.Question.Play();
+        d.ShowDialog(owner);
+        return d.Tag is int n ? n : answers.Length - 1;
+    }
+
+    public static Form Make(string text, string title, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton first, bool owned, string[] answers = null, int start = 0)
     {
         var d = new Form
         {
@@ -419,17 +428,18 @@ static class Msg
         all.Controls.Add(new PictureBox { Image = picture, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(32, 32), Margin = new Padding(0, 0, 14, 0) }, 0, 0);
         all.Controls.Add(new Label { Text = text, AutoSize = true, MaximumSize = new Size(480, 0), MinimumSize = new Size(200, 32), UseMnemonic = false, Margin = new Padding(0, 4, 0, 14) }, 1, 0);
         var row = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
-        foreach (var (t, r) in buttons switch
+        foreach (var (t, r) in answers?.Select(a => (a, DialogResult.None)).ToArray() ?? buttons switch
         {
             MessageBoxButtons.YesNo => new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No) },
             MessageBoxButtons.YesNoCancel => new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No), ("Cancel", DialogResult.Cancel) },
             _ => new[] { ("OK", DialogResult.OK) }
         }) row.Controls.Add(new Button { Text = t, DialogResult = r, AutoSize = true, MinimumSize = new Size(84, 0), Padding = new Padding(8, 3, 8, 3) });
+        for (int i = 0; answers != null && i < answers.Length; i++) { int n = i; ((Button)row.Controls[i]).Click += (_, _) => { d.Tag = n; d.Close(); }; }
         all.Controls.Add(row, 0, 1);
         all.SetColumnSpan(row, 2);
         d.Controls.Add(all);
         d.CancelButton = (Button)row.Controls[^1];
-        d.ActiveControl = row.Controls[first == MessageBoxDefaultButton.Button2 ? 1 : 0];
+        d.ActiveControl = row.Controls[answers != null ? start : first == MessageBoxDefaultButton.Button2 ? 1 : 0];
         d.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.C) { try { Clipboard.SetText(text); } catch (ExternalException) { } } };
         Theme.On(d);
         return d;

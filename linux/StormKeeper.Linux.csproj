@@ -17,7 +17,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="tests\**" />
-    <Compile Include="..\src\Config.cs;..\src\Sqlite.cs;..\src\Backup.cs;..\src\Restore.cs;..\src\Playlists.cs;..\src\PlaylistRestore.cs;..\src\Runner.cs;..\src\Stereo.cs" LinkBase="shared" />
+    <Compile Include="..\src\Config.cs;..\src\Sqlite.cs;..\src\Backup.cs;..\src\Restore.cs;..\src\Playlists.cs;..\src\PlaylistRestore.cs;..\src\Runner.cs;..\src\Stereo.cs;..\src\Languages.cs;..\src\Mkv.cs" LinkBase="shared" />
     <EmbeddedResource Include="web\*" LogicalName="web/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\branding\stormkeeper-mark.svg" LogicalName="web/mark.svg" />
     <PackageReference Include="SourceGear.sqlite3" Version="3.53.4" />

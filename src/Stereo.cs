@@ -16,17 +16,42 @@ public class StereoSettings
     public bool First { get; set; } = true;              // the new track is first, and the one that plays by default
     public bool Convert { get; set; }                    // AVIs and other old types too, which become MKVs
     public int AtOnce { get; set; } = 3;                 // files (each keeps a processor core or so busy)
-    public bool English { get; set; } = true;            // English plays first, where a file has it
+    // (English unless it's said: settings from before there was a choice don't say. A new install's are given the computer's own: Settings.Load)
+    public string Language { get; set; } = Languages.English;
+    public bool English { get; set; } = true;            // that language plays first, where a file has it (it was only ever English when this was named)
     public bool Reorder { get; set; }                   // ...even where that's all there is to do, and Plex would pick it anyway
     public int KeepDays { get; set; } = 7;               // the originals; 0: not kept
     public List<string> Skip { get; set; } = new();      // libraries left alone, by Plex's number
     public string FFmpeg { get; set; } = "";             // its folder; empty: found by itself
+    /// <summary>When the language is changed for new films only: what those already there go on with, the oldest first.</summary>
+    public List<StereoEarlier> Earlier { get; set; } = new();
+    /// <summary>When it's changed for those already there too: one with a stereo track in another language gets one in this.</summary>
+    public bool Redo { get; set; }
+
+    /// <summary>The same with another language, for a film that goes on with an earlier one.</summary>
+    public StereoSettings In(string language, bool copy = false) { if (language == Language && !copy) return this; var s = (StereoSettings)MemberwiseClone(); s.Language = language; return s; }
+
+    /// <summary>Changes the language: for the films already there as well, or only for those that come from now on.</summary>
+    public void Change(string language, bool all, DateTime now)
+    {
+        if (all) { Earlier = new(); Redo = true; }
+        else Earlier = Earlier.Append(new StereoEarlier { Language = Language, Until = now }).ToList();
+        Language = language;
+    }
 
     public bool Within(DateTime t) { int m = t.Hour * 60 + t.Minute; return From == To || (From < To ? m >= From && m < To : m >= From || m < To); }
     /// <summary>What decides whether a file needs anything: files are looked at again when it changes.</summary>
-    public string Rule => $"2{(English ? "e" : "")}{(English && Reorder ? "o" : "")}{(Convert ? "c" : "")}";
+    public string Rule => $"2{(English ? "e" : "")}{(English && Reorder ? "o" : "")}{(Convert ? "c" : "")}{(Language == Languages.English ? "" : "-" + Language)}";
+    /// <summary>The language in such a rule.</summary>
+    public static string LanguageIn(string rule) => rule.IndexOf('-') is > 0 and int at ? rule[(at + 1)..] : Languages.English;
     /// <summary>The next time the night's hours begin.</summary>
     public DateTime NextStart(DateTime after) { var d = after.Date.AddMinutes(From); return d > after ? d : d.AddDays(1); }
+}
+
+public class StereoEarlier
+{
+    public string Language { get; set; } = Languages.English;
+    public DateTime Until { get; set; }                  // films there before this
 }
 
 /// <summary>What was done about one file, and how the file was then: one that's changed since is looked at afresh.</summary>
@@ -69,8 +94,8 @@ public class StereoNow
     public string Old { get; set; }                      // where the original goes while they're swapped
 }
 
-/// <param name="New">It gets a new track (else it's only that English is put first).</param>
-public record StereoItem(string File, string Title, string Section, bool New);
+/// <param name="New">It gets a new track (else it's only that a language is put first).</param>
+public record StereoItem(string File, string Title, string Section, bool New, string Language = Languages.English);
 
 /// <summary>Not a fault of the file's: it's looked at again next time.</summary>
 public class LaterException(string message) : BackupException(message);
@@ -171,6 +196,12 @@ public static class Stereo
         public int Channels;
         public bool Default, Forced, Comment, Picture, Dolby;
         public double? Start, Length;
+        /// <summary>The fuller language an MKV can give beside the three letters (es-419, say), which ffmpeg doesn't read or copy.</summary>
+        public string Fuller = "";
+        public int Fit(string choice) => Languages.Fit(choice, Fuller != "" ? Fuller : Language, Title);
+        public string Kinds => Languages.KindName(Fuller != "" ? Fuller : Language, Title);
+        /// <summary>Its title in the new file. Where only the fuller language says which kind it is, that's put in the title, or it'd be lost.</summary>
+        public string KeptTitle => Fuller != "" && Kinds is string k && Languages.KindName(Language, Title) == null ? Title == "" ? k : $"{Title} - {k}" : Title;
     }
 
     public class Media
@@ -213,6 +244,7 @@ public static class Stereo
                     Dolby = s.TryGetProperty("side_data_list", out var side) && side.EnumerateArray().Any(x => PlexApi.Get(x, "side_data_type").Contains("DOVI configuration"))
                 });
             }
+        if (Ext(file) == ".mkv" || Mkv.Is(file)) Mkv.Fuller(file, m);
         return m;
     }
 
@@ -226,32 +258,32 @@ public static class Stereo
         return System.Text.RegularExpressions.Regex.Replace(name, @"[^\w()]+", " ").Trim().ToLowerInvariant();
     }
 
-    static bool English(Track t) => t.Language.Split('-')[0].ToLowerInvariant() is "en" or "eng";
-
     /// <summary>The new file's audio tracks, in order: which of the original's each is, whether it's a new one made from it,
     /// and whether it's marked to play by default.</summary>
     /// <param name="Subtitle">The subtitles to mark as default, by place: -1 for none of them, null to leave them as they are.</param>
-    public record Plan(List<(int from, bool made, bool mark)> Tracks, int? Subtitle = null) { public bool Makes => Tracks.Any(t => t.made); }
+    /// <param name="Kinds">Whether titles say which kind of a language it is (never for English, which has none here).</param>
+    public record Plan(List<(int from, bool made, bool mark)> Tracks, int? Subtitle = null, bool Kinds = false) { public bool Makes => Tracks.Any(t => t.made); }
 
-    /// <summary>The subtitles that belong with the sound: with English, only those for the foreign parts and signs (marked as
-    /// forced, or called that), else none; with another language and no English, the full English ones. Null: leave them.</summary>
-    static int? Subtitles(Media m, Track playing)
+    /// <summary>The subtitles that belong with the sound: with the chosen language, only those for the foreign parts and signs
+    /// (marked as forced, or called that), else none; with only others, the full ones in the chosen language. Null: leave them.</summary>
+    static int? Subtitles(Media m, Track playing, string language)
     {
         var subs = m.Of("subtitle");
-        var eng = subs.Where(x => English(x) && !x.Comment).ToList();
+        var ours = subs.Where(x => x.Fit(language) >= 0 && !x.Comment).OrderBy(x => x.Fit(language)).ToList();
         bool Named(Track x, string words) => System.Text.RegularExpressions.Regex.IsMatch(x.Title, words, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         bool Signs(Track x) => x.Forced || Named(x, @"\bsigns?\b|\bsongs?\b|\bforced\b|\bforeign\b") && !Named(x, @"\bfull\b|dialog|dialouge|dubtitle");
         if (playing.Language == "" || subs.Count == 0) return null;
-        if (English(playing)) return eng.Where(Signs).OrderByDescending(x => x.Forced).ThenByDescending(x => x.Default).FirstOrDefault() is Track f ? subs.IndexOf(f) : -1;
-        return eng.Where(x => !Signs(x)).OrderByDescending(x => x.Default).ThenBy(x => Named(x, @"\bSDH\b|\bCC\b")).FirstOrDefault() is Track e ? subs.IndexOf(e) : null;
+        if (playing.Fit(language) >= 0) return ours.Where(Signs).OrderBy(x => x.Fit(language)).ThenByDescending(x => x.Forced).ThenByDescending(x => x.Default).FirstOrDefault() is Track f ? subs.IndexOf(f) : -1;
+        return ours.Where(x => !Signs(x)).OrderBy(x => x.Fit(language)).ThenByDescending(x => x.Default).ThenBy(x => Named(x, @"\bSDH\b|\bCC\b")).FirstOrDefault() is Track e ? subs.IndexOf(e) : null;
     }
 
     /// <summary>What a file needs, or why it needs nothing. New tracks: for the one that plays first, when it's surround, and
-    /// for English, when the file has it only in surround. With English chosen to play first, it's put first and is the only
-    /// one marked to play by default, in any file that has it; else the language that plays first stays as it is.
-    /// (Plex, choosing tracks by the account's language, plays the first English one whatever's marked: seen in the whole of a
-    /// library of 25,000. So one in surround before one in stereo is what it plays.)
-    /// Where the English tracks are different dubs, by their titles, the first stays the one that plays: another dub that's in
+    /// for the chosen language, when the file has it only in surround. With that chosen to play first, it's put first and is the
+    /// only one marked to play by default, in any file that has it; else the language that plays first stays as it is.
+    /// (Plex, choosing tracks by the account's language, plays the first one in it whatever's marked: seen in the whole of a
+    /// library of 25,000, in English. So one in surround before one in stereo is what it plays, and it doesn't tell a
+    /// language's kinds apart: with Spanish of Spain chosen, a Latin American track can't be left before it.)
+    /// Where the tracks in it are different dubs, by their titles, the first stays the one that plays: another dub that's in
     /// stereo isn't put before it, and the new track's made from the first.</summary>
     public static (Plan plan, string whyNot) Think(Media m, StereoSettings s)
     {
@@ -262,20 +294,24 @@ public static class Stereo
         var talk = audio.Where(a => !a.Comment).ToList();
         if (talk.Count == 0) talk = audio;
         var now = talk.FirstOrDefault(a => a.Default) ?? talk[0];
-        var eng = talk.Where(English).ToList();
-        bool dubs = eng.Where(a => !Ours(a)).Select(DubOf).Where(d => d != "").Distinct().Count() > 1;
-        var stereo = eng.Where(a => a.Channels <= 2 && (!dubs || Ours(a) || DubOf(a) == DubOf(eng[0]))).OrderByDescending(Ours).ThenByDescending(a => a.Default).FirstOrDefault();
-        // (a track that doesn't say its language may well be English, so nothing's put before it)
+        // (those in the chosen language: of the chosen kind, or else that don't say, or else of another kind)
+        var spoken = talk.Where(a => a.Fit(s.Language) >= 0).ToList();
+        var ours = spoken.Where(a => a.Fit(s.Language) == spoken.Min(x => x.Fit(s.Language))).ToList();
+        bool Chosen(Track a) => ours.Contains(a);
+        bool dubs = ours.Where(a => !Ours(a)).Select(DubOf).Where(d => d != "").Distinct().Count() > 1;
+        var stereo = ours.Where(a => a.Channels <= 2 && (!dubs || Ours(a) || DubOf(a) == DubOf(ours[0]))).OrderByDescending(Ours).ThenByDescending(a => a.Default).FirstOrDefault();
+        // (a track that doesn't say its language may well be in the chosen one, so nothing's put before it)
         bool had = audio.Any(Ours);
-        bool behind = s.English && stereo != null && eng[0].Channels > 2 && now.Language != "" && !(English(now) && now.Channels > 2);
-        bool turn = behind || s.English && eng.Count > 0 && !English(now) && now.Language != "";
+        bool again = had && s.Redo && stereo == null && ours.Count > 0;      // (its stereo track is in another language)
+        bool behind = s.English && now.Language != "" && (stereo != null && ours[0].Channels > 2 && !(Chosen(now) && now.Channels > 2) || ours.Count > 0 && spoken[0] != ours[0]);
+        bool turn = behind || s.English && ours.Count > 0 && !Chosen(now) && now.Language != "";
 
         var make = new HashSet<int>();
         if (!had && now.Channels > 2) make.Add(audio.IndexOf(now));
-        if (!had && !English(now) && stereo == null && eng.Count > 0) make.Add(audio.IndexOf(eng[0]));
+        if ((again || !had && !Chosen(now)) && stereo == null && ours.Count > 0) make.Add(audio.IndexOf(ours[0]));
         if (make.Count == 0 && !behind && !(turn && s.Reorder)) return (null, had ? "It already has the stereo track" : "Its sound is already stereo");
 
-        int from = audio.IndexOf(turn ? stereo ?? eng[0] : now);
+        int from = audio.IndexOf(turn ? stereo ?? ours[0] : now);
         bool newLead = s.First && make.Contains(from);
         var order = new List<(int from, bool made)>();
         if (newLead || turn) order.Add((from, newLead));
@@ -287,7 +323,7 @@ public static class Stereo
         if (!s.First) order.AddRange(make.Select(i => (i, true)));
         // (where nothing new leads, the marks stay, but for a new track put before the one it's from: it takes that one's)
         return (new(order.Select((t, at) => (t.from, t.made, newLead || turn ? at == 0
-            : t.made ? s.First && audio[t.from].Default : audio[t.from].Default && !(s.First && make.Contains(t.from)))).ToList(), Subtitles(m, audio[from])), null);
+            : t.made ? s.First && audio[t.from].Default : audio[t.from].Default && !(s.First && make.Contains(t.from)))).ToList(), Subtitles(m, audio[from], s.Language), s.Language != Languages.English), null);
     }
 
     public static string Filter(double level)
@@ -299,6 +335,9 @@ public static class Stereo
 
     static readonly string[] Quietly = { "-hide_banner", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-y" };
     static readonly string[] HashOnly = { "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "streamhash", "-hash", "md5" };
+
+    /// <summary>A new track's, with the kind of its language when that's known: the next look at the file goes by it.</summary>
+    static string NewTitle(Track from, Plan plan) => TrackTitle + (plan.Kinds && from.Kinds is string k ? " - " + k : "");
 
     public static List<string> Arguments(string from, string to, string hashes, Media m, Plan plan, StereoSettings s)
     {
@@ -315,12 +354,19 @@ public static class Stereo
         for (int at = 0; at < tracks.Count; at++)
             if (tracks[at].made)
             {
-                Add($"-filter:a:{at}", Filter(s.Level), $"-c:a:{at}", "aac", $"-b:a:{at}", s.Kbps + "k", $"-metadata:s:a:{at}", "title=" + TrackTitle);
-                if (!mkv) Add($"-metadata:s:a:{at}", "handler_name=" + TrackTitle);
+                string title = NewTitle(m.Of("audio")[tracks[at].from], plan);
+                Add($"-filter:a:{at}", Filter(s.Level), $"-c:a:{at}", "aac", $"-b:a:{at}", s.Kbps + "k", $"-metadata:s:a:{at}", "title=" + title);
+                if (!mkv) Add($"-metadata:s:a:{at}", "handler_name=" + title);
                 Add($"-disposition:a:{at}", tracks[at].mark ? "default" : "0");
             }
             // (only "default" is changed on the others: "commentary" and the like stay)
-            else Add($"-disposition:a:{at}", tracks[at].mark ? "+default" : "-default");
+            else
+            {
+                var t = m.Of("audio")[tracks[at].from];
+                if (plan.Kinds && t.KeptTitle != t.Title) Add($"-metadata:s:a:{at}", "title=" + t.KeptTitle);
+                Add($"-disposition:a:{at}", tracks[at].mark ? "+default" : "-default");
+            }
+        if (plan.Kinds) foreach (var (t, i) in m.Of("subtitle").Select((t, i) => (t, i))) if (t.KeptTitle != t.Title) Add($"-metadata:s:s:{i}", "title=" + t.KeptTitle);
         // (MP4s can't really say it of subtitles)
         if (mkv) Add("-default_mode", "passthrough");
         if (mkv && plan.Subtitle is int sub)
@@ -351,7 +397,7 @@ public static class Stereo
         if (mkv)
         {
             var was = a.Of("subtitle");
-            if (!was.Select((t, i) => (t.Language, t.Title, t.Forced, plan.Subtitle is int sub ? i == sub : t.Default)).SequenceEqual(b.Of("subtitle").Select(t => (t.Language, t.Title, t.Forced, t.Default)))) return "the subtitles aren't marked as they should be";
+            if (!was.Select((t, i) => (t.Language, plan.Kinds ? t.KeptTitle : t.Title, t.Forced, plan.Subtitle is int sub ? i == sub : t.Default)).SequenceEqual(b.Of("subtitle").Select(t => (t.Language, t.Title, t.Forced, t.Default)))) return "the subtitles aren't marked as they should be";
         }
         foreach (var kind in new[] { "video", "subtitle", "attachment" })
             if (!a.Of(kind).Select(t => t.Codec).SequenceEqual(b.Of(kind).Select(t => t.Codec))) return $"the {kind} tracks aren't all there";
@@ -461,6 +507,25 @@ public static class Stereo
         }
     }
 
+    /// <summary>The choices for one file. After the language was changed for new films only, one that was there before goes on
+    /// with what it was then; one that's been dealt with, with what that was done by (the new file's date would make it a new
+    /// film). A film counts as there from the latest of when Plex added it and its file's own dates.</summary>
+    public static StereoSettings For(string file, StereoSettings s, DateTime added)
+    {
+        if (s.Earlier.Count == 0) return s;
+        try
+        {
+            lock (gate) if (Book.Files.TryGetValue(file, out var r) && r.Rule != null && Stamp(file) == (r.Size, r.Ticks)) return s.In(StereoSettings.LanguageIn(r.Rule));
+            var f = new FileInfo(file);
+            var there = new[] { added, f.CreationTime, f.LastWriteTime }.Max();
+            return s.Earlier.OrderBy(e => e.Until).FirstOrDefault(e => there < e.Until) is StereoEarlier was ? s.In(was.Language) : s;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return s; }
+    }
+
+    /// <summary>Whether any film has been looked at yet: if so, a change of language has to say what becomes of those.</summary>
+    public static bool Begun { get { lock (gate) return Book.Checked != null || Book.Files.Count > 0; } }
+
     const string Locked = "It's a read-only file.";
 
     /// <summary>Marked read-only: left alone until that's taken off. Looked at afresh each time, as taking it off changes
@@ -532,12 +597,12 @@ public static class Stereo
             // From here it isn't cancelled: two renames on the same drive.
             File.SetCreationTimeUtc(partial, File.GetCreationTimeUtc(file));
             Swap(file, target, partial, old);
-            Note(target, title, "done", plan.Makes ? "" : "English put first", still ? had.Kept : kept, still ? had.KeepUntil : kept == null ? null : DateTime.Now.AddDays(keepDays), still ? had.Was : target == file ? null : file, s.Rule);
+            Note(target, title, "done", plan.Makes ? "" : Languages.Name(s.Language) + " put first", still ? had.Kept : kept, still ? had.KeepUntil : kept == null ? null : DateTime.Now.AddDays(keepDays), still ? had.Was : target == file ? null : file, s.Rule);
             if (target != file) lock (gate) Book.Files.Remove(file);
             if (kept == null)
                 try { File.Delete(old); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { tidy = false; Log.Write($"Stereo: the original is still at {old}, and is deleted at the next start: {e.Message}"); }
-            Log.Write($"{(plan.Makes ? "Stereo track added" : "English put first")}: {title}" + (target == file ? "" : " (it's an MKV now)") + (kept == null ? "" : $" (the original is kept until {DateTime.Now.AddDays(keepDays):d MMM})"));
+            Log.Write($"{(plan.Makes ? "Stereo track added" : Languages.Name(s.Language) + " put first")}: {title}" + (target == file ? "" : " (it's an MKV now)") + (kept == null ? "" : $" (the original is kept until {DateTime.Now.AddDays(keepDays):d MMM})"));
             return true;
         }
         finally
@@ -705,12 +770,13 @@ public static class Stereo
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var locked = new List<string>();
         static IEnumerable<JsonElement> In(JsonElement e, string name) => e.TryGetProperty(name, out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray() : Enumerable.Empty<JsonElement>();
-        bool Worth(string f) => f.Length > 0 && !InKept(f) && CanDo(f) && (s.Convert || TargetOf(f) == f) && !seen.Contains(f) && Wanted(f, s.Rule);
+        static DateTime Added(JsonElement m) => long.TryParse(PlexApi.Get(m, "addedAt"), out long t) && t is > 0 and < 100_000_000_000 ? DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime : default;
+        bool Worth(string f, DateTime added) => f.Length > 0 && !InKept(f) && CanDo(f) && (s.Convert || TargetOf(f) == f) && !seen.Contains(f) && Wanted(f, For(f, s, added).Rule);
         foreach (var (key, type, title) in plex.Sections(ct).Where(x => x.type is "movie" or "show" && !s.Skip.Contains(x.key)))
         {
             p.Start($"Looking through {title}…");
             var ids = plex.All($"/library/sections/{key}/all?type={(type == "movie" ? 1 : 4)}", ct)
-                .Where(m => In(m, "Media").SelectMany(v => In(v, "Part")).Any(x => Worth(PlexApi.Get(x, "file")))).Select(m => PlexApi.Get(m, "ratingKey")).ToList();
+                .Where(m => In(m, "Media").SelectMany(v => In(v, "Part")).Any(x => Worth(PlexApi.Get(x, "file"), Added(m)))).Select(m => PlexApi.Get(m, "ratingKey")).ToList();
             p.Plain = true;
             p.Start($"Looking through {title}…", ids.Count);
             foreach (var some in ids.Chunk(PlexApi.Chunk))
@@ -723,7 +789,8 @@ public static class Stereo
                     foreach (var part in In(m, "Media").SelectMany(v => In(v, "Part")))
                     {
                         string f = PlexApi.Get(part, "file");
-                        if (!Worth(f)) continue;
+                        if (!Worth(f, Added(m))) continue;
+                        var with = For(f, s, Added(m));
                         var tracks = In(part, "Stream").Where(x => PlexApi.Get(x, "streamType") == "2").Select(x => new Track
                         {
                             Kind = "audio", Title = PlexApi.Get(x, "title"), Language = PlexApi.Get(x, "languageTag") is { Length: > 0 } l ? l : PlexApi.Get(x, "languageCode"),
@@ -732,9 +799,9 @@ public static class Stereo
                         }).ToList();
                         // (one Plex hasn't looked into yet is left until it has)
                         if (tracks.Count == 0) continue;
-                        var (plan, _) = Think(new Media { Tracks = tracks.Prepend(new Track { Kind = "video" }).ToList() }, s);
+                        var (plan, _) = Think(new Media { Tracks = tracks.Prepend(new Track { Kind = "video" }).ToList() }, with);
                         if (plan == null || !seen.Add(f)) continue;
-                        if (IsLocked(f)) locked.Add(name); else found.Add(new(f, name, key, plan.Makes));
+                        if (IsLocked(f)) locked.Add(name); else found.Add(new(f, name, key, plan.Makes, with.Language));
                     }
                 }
                 p.Add(some.Length);
@@ -821,7 +888,7 @@ public static class Stereo
                             if (ct.WaitHandle.WaitOne(PlexAsk)) ct.ThrowIfCancellationRequested();
                         }
                     if (watched.Contains(i.File)) { Log.Write($"Stereo: {i.Title} is being watched, so it's left for now"); continue; }
-                    bool did = Do(i.File, i.Title, s, tools, s.KeepDays, (share, doing) => { lock (one) now[n] = (i.Title, share, doing); Show(); }, ct, plex);
+                    bool did = Do(i.File, i.Title, s.In(i.Language), tools, s.KeepDays, (share, doing) => { lock (one) now[n] = (i.Title, share, doing); Show(); }, ct, plex);
                     lock (one) { if (did) done++; inARow = 0; }
                     lock (gate) Book.Left = Math.Max(0, Book.Left - 1);
                     if (did) plex.Look(i.Section, Path.GetDirectoryName(i.File), ct);
@@ -834,7 +901,7 @@ public static class Stereo
                 catch (Exception e)
                 {
                     Log.Write($"Stereo: {i.Title} was left as it was. {(e is BackupException ? e.Message : e)}");
-                    try { if (File.Exists(i.File)) Note(i.File, i.Title, "failed", e.Message, rule: s.Rule); } catch (IOException) { }
+                    try { if (File.Exists(i.File)) Note(i.File, i.Title, "failed", e.Message, rule: s.In(i.Language).Rule); } catch (IOException) { }
                     lock (one) { failed++; if (++inARow == 5) { note ??= "Five in a row didn't work, so it stopped. The Activity tab says why."; stop = true; } }
                 }
                 finally { lock (one) { now.Remove(n); since.Remove(n); ended++; } Show(); }

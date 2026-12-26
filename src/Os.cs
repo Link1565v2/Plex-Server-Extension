@@ -10,6 +10,11 @@ public static class Os
     public const string Here = "this PC", PathExample = @"D:\Backups\Plex or \\nas\backups\plex";
     public const StringComparison Names = StringComparison.OrdinalIgnoreCase;       // how file names are compared
 
+    /// <summary>The language Windows itself is shown in.</summary>
+    public static string Language => Env.Language ?? System.Globalization.CultureInfo.CurrentUICulture.Name;
+    public const string LanguageOf = "Windows";
+    public static string LanguageName(string code) { try { return System.Globalization.CultureInfo.GetCultureInfo(code).EnglishName; } catch (System.Globalization.CultureNotFoundException) { return code; } }
+
     /// <summary>Whose a backup is.</summary>
     public static string Computer => Environment.MachineName;
 
