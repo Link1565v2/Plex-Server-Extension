@@ -8,7 +8,7 @@ namespace PlexBackupApp;
 public static partial class Os
 {
     public static readonly StringComparer NameOrder = StringComparer.Ordinal;
-    public const string ReadOnlyHelp = "give their owner leave to write, with chmod u+w, and it's done next time";
+    public const string ReadOnlyHelp = "give their owner leave to write, with chmod u+w or by unticking Read-only in Windows, and it's done next time";
 
     public static string Program(string name) => name;
     public static IEnumerable<string> ProgramPlaces() => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Where(p => p.StartsWith('/')).Concat(new[] { "/usr/local/bin", "/usr/bin" });
@@ -186,6 +186,8 @@ public static partial class Os
         {
             if (same) return;
             int owner = was.Mode >> 6 & 7, group = was.Mode >> 3 & 7;
+            // (everybody may do all that its owner and group could, so whose it is makes no odds: how a folder of Windows' looks in Docker Desktop)
+            if (((owner | group) & ~was.Mode & 7) == 0) return;
             if (now.Group == was.Group && (owner & 6) == 6 && (was.User == 0 || (owner & ~group) == 0 && Belongs(was.User, was.Group))) return;
         }
         var want = same && acl != null ? acl : SharedAcl(acl, was, now);

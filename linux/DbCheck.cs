@@ -30,7 +30,11 @@ public static class DbCheck
     static readonly Needed StandIn = (_, db, encoding, name) => sqlite3_create_collation(db, name, encoding, IntPtr.Zero, Bytes);
 
     /// <summary>What it says to one statement, a line for each row.</summary>
-    public static List<string> Ask(string file, string sql, CancellationToken ct = default)
+    public static List<string> Ask(string file, string sql, CancellationToken ct = default) => With(file, ct, ask => ask(sql));
+
+    /// <summary>Several statements with the database opened just once: opening and closing it makes and takes away files beside
+    /// it, which in a folder of Windows' (Docker Desktop) takes a while.</summary>
+    static T With<T>(string file, CancellationToken ct, Func<Func<string, List<string>>, T> work)
     {
         IntPtr db = IntPtr.Zero;
         try
@@ -39,12 +43,17 @@ public static class DbCheck
             sqlite3_collation_needed(db, IntPtr.Zero, StandIn);
             Stop stop = _ => ct.IsCancellationRequested ? 1 : 0;
             sqlite3_progress_handler(db, 100_000, stop, IntPtr.Zero);
-            var rows = new List<string>();
-            Row row = (_, n, v, _) => { rows.Add(string.Join("|", Enumerable.Range(0, n).Select(i => Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(v, i * IntPtr.Size))))); return 0; };
-            int rc = sqlite3_exec(db, U(sql), row, IntPtr.Zero, IntPtr.Zero);
-            GC.KeepAlive(row); GC.KeepAlive(stop);
-            ct.ThrowIfCancellationRequested();
-            return rc == 0 ? rows : throw new BackupException(Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+            var said = work(sql =>
+            {
+                var rows = new List<string>();
+                Row row = (_, n, v, _) => { rows.Add(string.Join("|", Enumerable.Range(0, n).Select(i => Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(v, i * IntPtr.Size))))); return 0; };
+                int rc = sqlite3_exec(db, U(sql), row, IntPtr.Zero, IntPtr.Zero);
+                GC.KeepAlive(row);
+                ct.ThrowIfCancellationRequested();
+                return rc == 0 ? rows : throw new BackupException(Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+            });
+            GC.KeepAlive(stop);
+            return said;
         }
         finally { if (db != IntPtr.Zero) sqlite3_close(db); }
     }
@@ -64,8 +73,12 @@ public static class DbCheck
         // words up in a way ordinary SQLite can't, and ends there. What those keep is in ordinary tables, looked at too)
         try
         {
-            foreach (var t in Ask(file, "SELECT name FROM sqlite_master WHERE type='table' AND rootpage>0;", ct))
-                said.AddRange(Ask(file, $"PRAGMA quick_check(\"{t.Replace("\"", "\"\"")}\");", ct));
+            With(file, ct, ask =>
+            {
+                foreach (var t in ask("SELECT name FROM sqlite_master WHERE type='table' AND rootpage>0;"))
+                    said.AddRange(ask($"PRAGMA quick_check(\"{t.Replace("\"", "\"\"")}\");"));
+                return true;
+            });
         }
         // (damaged badly enough that it can't be read at all is a fault too)
         catch (BackupException e) { return e.Message.Contains("malformed") || e.Message.Contains("not a database") ? e.Message : "?" + e.Message; }

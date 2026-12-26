@@ -5,7 +5,8 @@ when asked, and clears away old ones. [Stereo Sound](#stereo-sound) gives films 
 Restoring, and stopping and starting Plex, are only on Windows so far.
 
 > [!NOTE]
-> StormKeeper is developed for Windows first, and this version has only been tested on Debian (12 and 13, x64). It may well work on
+> StormKeeper is developed for Windows first, and this version has only been tested on Debian (12 and 13, x64), and in Docker Desktop on
+> Windows 11 with a small library. It may well work on
 > others, but nobody has checked. If anything goes wrong, please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues): say which Linux and version it is, whether Plex
 > is installed or in Docker, and what StormKeeper's log says (`stormkeeper log`, or `docker logs stormkeeper`). Take out anything
 > private first.
@@ -86,9 +87,10 @@ For a Plex that runs in Docker Desktop. **If Plex is installed on Windows itself
 
 Then open `http://localhost:8771` and carry on as above. What's different:
 
-- **Backups go in a folder of Windows'**, such as `D:\Backups\Plex`. Make it first, then type where it is: there's no Browse here.
-- **Plex's `/config` should be in a Docker volume**, not a folder of Windows'. From such a folder StormKeeper may not be able to tell
-  whether Plex is using its database. Then it says so, and makes no backup rather than one that might not be sound.
+- **Backups go in a folder of Windows'**, such as `D:\Backups\Plex`. Type where it is: there's no Browse here. If the folder isn't there, it's made.
+- **Plex's `/config`** can be in a Docker volume or a folder of Windows'. If StormKeeper can't tell from there whether Plex is using its
+  database, it says so, and makes no backup rather than one that might not be sound.
+- **Stereo Sound** works on films in folders of Windows' too.
 - It runs while Docker Desktop does.
 
 ## How it's attached

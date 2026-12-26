@@ -56,7 +56,7 @@ public static class SetupHelper
         {
             string As(string path) => Ways(path).ElementAtOrDefault(way) ?? path;
             try { return docker.Create(name, Container(p with { Backups = As(p.Backups) }, image, trial, media.Select(m => m.Type == "bind" ? m with { From = As(m.From) } : m).ToList())); }
-            catch (BackupException e) when (e.Message.StartsWith("Docker said:")) { first ??= e.Message; if (e.Message.Contains("does not exist")) first = $"Docker can't find {WindowsPath(p.Backups) ?? p.Backups}. Make the folder first, and see that its drive is there."; }
+            catch (BackupException e) when (e.Message.StartsWith("Docker said:")) { first ??= e.Message; if (e.Message.Contains("does not exist")) first = $"Docker can't find {WindowsPath(p.Backups) ?? p.Backups}. Is it there?"; }
         }
         throw new BackupException(first);
     }
@@ -121,7 +121,9 @@ public static class SetupHelper
     {
         const string host = "http://host.docker.internal:";
         if (S(plex["HostConfig"]?["NetworkMode"]) == "host") return (host + "32400", null);
-        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port && S(p[0]["HostIp"]) is "" or "0.0.0.0" or "::") return (host + port, null);
+        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port
+            // (Docker Desktop reaches those that only this machine may use, too)
+            && (S(p[0]["HostIp"]) is "" or "0.0.0.0" or "::" || S(p[0]["HostIp"]) == "127.0.0.1" && docker.On().desktop)) return (host + port, null);
         foreach (var n in plex["NetworkSettings"]?["Networks"]?.AsObject() ?? new JsonObject())
         {
             // (on a network somebody made, containers find each other by name. Not one that gives each its own place on the

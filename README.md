@@ -63,7 +63,7 @@ To put a backup back, pick it on the **Backups** tab and press **Restore…**.
 There's an early version for Plex on Linux, installed or in Docker, and for Plex in Docker on Windows. It makes backups and has Stereo Sound, but can't restore, or start Plex again if it stops, yet.
 
 > [!NOTE]
-> StormKeeper is developed for Windows first, and the Linux version has only been tested on Debian. If anything goes wrong, on any
+> StormKeeper is developed for Windows first, and the Linux version has only been tested on Debian, and in Docker on Windows 11. If anything goes wrong, on any
 > system, please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues).
 
 - **Plex installed on the machine:** the download is with the [latest release](https://github.com/Link1565v2/StormKeeper-Public/releases/latest).
