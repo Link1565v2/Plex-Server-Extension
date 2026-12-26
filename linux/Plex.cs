@@ -81,16 +81,20 @@ public static class Plex
             string mine = null, running = Identity();
             try { mine = Preference("ProcessedMachineIdentifier"); }
             catch (BackupException e) { if (e.Message == NotMine) return NotMine; }     // (otherwise the check below does alone)
-            if (string.IsNullOrEmpty(running)) return null;
+            string db = Path.Combine(Databases, LibraryDb);
+            bool handed = Mounts.HandedOn(db);
+            const string Handed = "Plex keeps its data in a folder of Windows' or a Mac's, and from in here StormKeeper can't tell whether Plex is using its database, so a copy might not be sound. Keep Plex's /config in a Docker volume instead.";
+            // (its -shm or -wal beside it: it's in use, or wasn't closed properly)
+            if (string.IsNullOrEmpty(running)) return handed && (File.Exists(db + "-shm") || File.Exists(db + "-wal")) && !DbCheck.InUse(db) ? Handed : null;
             string old = Os.InContainer ? "Set StormKeeper's container up again so it sees Plex's folder as it is now." : "Run StormKeeper's installer again so it looks in the right folder.";
             if (!string.IsNullOrEmpty(mine) && mine != running) return $"The Plex that's running isn't the one whose folder StormKeeper can see. {old}";
             // (a few tries: it may be just starting)
             for (int i = 0; i < 5; i++)
             {
-                if (DbCheck.InUse(Path.Combine(Databases, LibraryDb))) return null;
+                if (DbCheck.InUse(db)) return null;
                 Thread.Sleep(1000);
             }
-            return Identity() == null ? null : $"Plex is running, but it isn't using the library database StormKeeper can see. {old}";
+            return Identity() == null ? null : handed ? Handed : $"Plex is running, but it isn't using the library database StormKeeper can see. {old}";
         }
     }
 

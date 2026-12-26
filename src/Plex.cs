@@ -26,7 +26,7 @@ public static class Plex
     public static string Databases => Path.Combine(DataFolder, DatabasesPart);
     public static bool Found => File.Exists(Path.Combine(Databases, LibraryDb));
     /// <summary>Why it can't be backed up as things are, or null.</summary>
-    public static string WhyNot => Found ? null : $"Plex's library database isn't in {Databases}.";
+    public static string WhyNot => Found ? null : $"Plex's library database isn't in {Databases}. (If Plex is in Docker, it needs StormKeeper's Docker version, not this one.)";
 
     public static string Exe
     {

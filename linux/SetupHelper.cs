@@ -26,6 +26,41 @@ public static class SetupHelper
         .Where(m => m.Type is "bind" or "volume" && m.At.Length > 1 && Directory_(m.At)).OrderBy(m => m.At).ToList() ?? new();
     static bool Directory_(string at) => !new[] { "/config", "/transcode", "/etc", "/dev", "/run", "/var", "/tmp", "/usr", "/backups", "/stormkeeper" }.Any(own => at == own || at.StartsWith(own + "/"));
 
+    // ------------------------------------------------------------ Docker Desktop on Windows
+    // A folder of Windows' is D:\Films to people, and somewhere under one of these in the small Linux that Docker runs in there.
+    static readonly string[] Drives = { "/run/desktop/mnt/host/", "/host_mnt/" };
+
+    /// <summary>D:\Films, however it was typed, or null if it isn't a folder of Windows'.</summary>
+    public static string WindowsPath(string path) => Regex.Match((path ?? "").Trim(), @"^([A-Za-z]):[\\/]+(.*)$") is { Success: true } m
+        ? char.ToUpperInvariant(m.Groups[1].Value[0]) + ":\\" + string.Join('\\', m.Groups[2].Value.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries)) : null;
+
+    /// <summary>As people know it: Docker may say where a folder of Windows' is in its own Linux.</summary>
+    public static string Shown(string from)
+    {
+        foreach (var d in Drives)
+            if (from.StartsWith(d) && Regex.Match(from[d.Length..], "^([a-z])(/.*)?$") is { Success: true } m) return WindowsPath(m.Groups[1].Value + ":/" + m.Groups[2].Value);
+        return WindowsPath(from) ?? from;
+    }
+
+    /// <summary>The ways to say it to Docker, which differ between versions of Docker Desktop. The first that Docker takes is used.</summary>
+    public static IEnumerable<string> Ways(string path) => WindowsPath(path) is string w
+        ? Drives.Select(d => d + char.ToLowerInvariant(w[0]) + "/" + w[3..].Replace('\\', '/')).Prepend(w) : new[] { path };
+
+    /// <summary>Makes a container, trying each way of saying where Windows' folders are.</summary>
+    static string Create(Docker docker, string name, Plan p, string image, bool trial, List<Shelf> media)
+    {
+        if (media.Where(m => m.Type == "bind").Select(m => m.From).Append(p.Backups).All(f => WindowsPath(f) == null)) return docker.Create(name, Container(p, image, trial, media));
+        if (!docker.On().desktop) throw new BackupException("That's a folder of Windows', but this Docker isn't Docker Desktop. Give the folder as this machine knows it, such as /mnt/backups/plex.");
+        string first = null;
+        for (int way = 0; way <= Drives.Length; way++)
+        {
+            string As(string path) => Ways(path).ElementAtOrDefault(way) ?? path;
+            try { return docker.Create(name, Container(p with { Backups = As(p.Backups) }, image, trial, media.Select(m => m.Type == "bind" ? m with { From = As(m.From) } : m).ToList())); }
+            catch (BackupException e) when (e.Message.StartsWith("Docker said:")) { first ??= e.Message; if (e.Message.Contains("does not exist")) first = $"Docker can't find {WindowsPath(p.Backups) ?? p.Backups}. Is it there?"; }
+        }
+        throw new BackupException(first);
+    }
+
     /// <summary>The ones that were ticked, which have to be Plex's.</summary>
     static List<Shelf> Ticked(JsonNode plex, Plan p)
     {
@@ -73,7 +108,7 @@ public static class SetupHelper
             string name = S(c["Names"]?.AsArray().FirstOrDefault()).TrimStart('/'), image = S(c["Image"]);
             if (!LooksLikePlex(image, name)) continue;
             all.Add(new Found(S(c["Id"]), name, image, S(c["State"]) == "running", S(c["HostConfig"]?["NetworkMode"]) == "host",
-                c["Mounts"]?.AsArray().Select(m => $"{(S(m["Type"]) == "volume" ? "volume " + S(m["Name"]) : S(m["Source"]))} → {S(m["Destination"])}").ToList() ?? new()));
+                c["Mounts"]?.AsArray().Select(m => $"{(S(m["Type"]) == "volume" ? "volume " + S(m["Name"]) : Shown(S(m["Source"])))} → {S(m["Destination"])}").ToList() ?? new()));
         }
         return all.OrderByDescending(f => f.Running).ToList();
     }
@@ -86,7 +121,9 @@ public static class SetupHelper
     {
         const string host = "http://host.docker.internal:";
         if (S(plex["HostConfig"]?["NetworkMode"]) == "host") return (host + "32400", null);
-        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port && S(p[0]["HostIp"]) is "" or "0.0.0.0" or "::") return (host + port, null);
+        if (plex["HostConfig"]?["PortBindings"]?["32400/tcp"] is JsonArray { Count: > 0 } p && S(p[0]["HostPort"]) is { Length: > 0 } port
+            // (Docker Desktop reaches those that only this machine may use, too)
+            && (S(p[0]["HostIp"]) is "" or "0.0.0.0" or "::" || S(p[0]["HostIp"]) == "127.0.0.1" && docker.On().desktop)) return (host + port, null);
         foreach (var n in plex["NetworkSettings"]?["Networks"]?.AsObject() ?? new JsonObject())
         {
             // (on a network somebody made, containers find each other by name. Not one that gives each its own place on the
@@ -112,7 +149,8 @@ public static class SetupHelper
     static void Right(Plan p)
     {
         if (string.IsNullOrWhiteSpace(p.Plex) || !Regex.IsMatch(p.Plex, "^[a-zA-Z0-9][a-zA-Z0-9_.-]+$")) throw new BackupException("Choose Plex's container.");
-        if (string.IsNullOrWhiteSpace(p.Backups) || !p.Backups.StartsWith('/') || p.Backups.Any(char.IsControl) || p.Backups.Split('/').Contains("..") || p.Backups.TrimEnd('/') == "") throw new BackupException("Choose a folder for the backups, with its full path.");
+        if (WindowsPath(p.Backups) is string w ? w.Length == 3 || w[2..].IndexOfAny(":*?\"<>|".ToCharArray()) >= 0 : string.IsNullOrWhiteSpace(p.Backups) || !p.Backups.StartsWith('/')) throw new BackupException("Choose a folder for the backups, with its full path.");
+        if (p.Backups.Any(char.IsControl) || p.Backups.Split('/', '\\').Contains("..") || p.Backups.TrimEnd('/') == "") throw new BackupException("Choose a folder for the backups, with its full path.");
         if (p.Port is < 1 or > 65535) throw new BackupException("The port has to be between 1 and 65535.");
         if (!Uri.TryCreate(p.PlexUrl, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.PathAndQuery != "/") throw new BackupException("Plex's address should look like http://192.168.1.10:32400.");
         if (!Regex.IsMatch(p.Zone ?? "", @"^[A-Za-z0-9_+\-/]{1,64}$")) throw new BackupException("That time zone isn't right.");
@@ -150,7 +188,7 @@ public static class SetupHelper
     public static Report Try(Docker docker, Plan p)
     {
         Right(p);
-        string id = docker.Create($"{Name}-trial-{Guid.NewGuid().ToString("N")[..8]}", Container(p, Image(docker), true, Ticked(docker.Look(p.Plex), p)));
+        string id = Create(docker, $"{Name}-trial-{Guid.NewGuid().ToString("N")[..8]}", p, Image(docker), true, Ticked(docker.Look(p.Plex), p));
         try
         {
             if (Join(docker, p) is string net) docker.Connect(net, id);
@@ -182,7 +220,7 @@ public static class SetupHelper
         if (old != null) { if (ran) docker.Stop(Name); docker.Rename(Name, Before); }
         try
         {
-            string id = docker.Create(Name, Container(p, image, false, media));
+            string id = Create(docker, Name, p, image, false, media);
             if (Join(docker, p) is string net) docker.Connect(net, id);
             docker.Start(id);
             Thread.Sleep(4000);
@@ -203,7 +241,7 @@ public static class SetupHelper
     {
         Right(p);
         string language = p.Language == null ? "" : $"\n      STORMKEEPER_LANGUAGE: {Q(p.Language)}";
-        string films = media.Count == 0 ? "" : "\n      # Films that Stereo Sound may change" + string.Concat(media.Select((m, i) => $"\n      - type: {m.Type}\n        source: {(m.Type == "volume" ? "films" + (i + 1) : Q(m.From))}\n        target: {Q(m.At)}"));
+        string films = media.Count == 0 ? "" : "\n      # Films that Stereo Sound may change" + string.Concat(media.Select((m, i) => $"\n      - type: {m.Type}\n        source: {(m.Type == "volume" ? "films" + (i + 1) : Q(Shown(m.From)))}\n        target: {Q(m.At)}"));
         string volumes = string.Concat(media.Select((m, i) => m.Type == "volume" ? $"\n  films{i + 1}:\n    external: true\n    name: {Q(m.From)}" : ""));
         string mine = join == null ? "" : $"\n    # (Plex's own network too, to reach it by name)\n    networks:\n      default:\n      plex:";
         string networks = join == null ? "" : $"\nnetworks:\n  plex:\n    external: true\n    name: {Q(join)}";
@@ -226,7 +264,7 @@ public static class SetupHelper
                 volumes:
                   - {Kept}:/stormkeeper
                   - type: bind
-                    source: {Q(p.Backups)}
+                    source: {Q(WindowsPath(p.Backups) ?? p.Backups)}
                     target: /backups
                     bind:
                       create_host_path: false{films}
@@ -250,10 +288,13 @@ public static class SetupHelper
         app.MapGet("/api/plex", () =>
         {
             var found = FindPlex(docker);
+            var on = docker.On();
+            bool windows = on.windows || on.desktop && found.Any(f => f.Folders.Any(x => WindowsPath(x) != null));
             return new
             {
-                zone = Environment.GetEnvironmentVariable("TZ") is { Length: > 0 } z ? z : null, browse = Directory.Exists(HostRoot), again = docker.Look(Name) != null, had = Had(docker), language = HostLanguage, languages = Languages.Choices.Select(l => new { l.code, l.name }),
-                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c), media = Shelves(c).Select(m => new { at = m.At, from = m.From, m.ReadOnly }) }; })
+                windows, installed = File.Exists(HostRoot + "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"),
+                zone = Environment.GetEnvironmentVariable("TZ") is { Length: > 0 } z ? z : null, browse = Directory.Exists(HostRoot) && !on.desktop, again = docker.Look(Name) != null, had = Had(docker), language = HostLanguage, languages = Languages.Choices.Select(l => new { l.code, l.name }),
+                all = found.Select(f => { var c = docker.Look(f.Id); return new { f.Name, f.Image, f.Running, f.Folders, Reach(docker, c).url, unnamed = Unnamed(c), media = Shelves(c).Select(m => new { at = m.At, from = Shown(m.From), m.ReadOnly }) }; })
             };
         });
         app.MapPost("/api/folders", (Web.At at) =>

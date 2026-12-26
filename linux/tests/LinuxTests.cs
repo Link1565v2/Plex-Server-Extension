@@ -40,6 +40,9 @@ static partial class Tests
     static void Files_(string root)
     {
         Console.WriteLine("Linux's own file handling");
+        Check("a folder of Windows' is told, however it's typed", SetupHelper.WindowsPath(@" d:\Backups\Plex\ ") == @"D:\Backups\Plex" && SetupHelper.WindowsPath("D:/Backups//Plex") == @"D:\Backups\Plex" && SetupHelper.WindowsPath("/mnt/d/x") == null && SetupHelper.WindowsPath("D:") == null && SetupHelper.WindowsPath(null) == null);
+        Check("...and shown so where Docker says it its own way", SetupHelper.Shown("/run/desktop/mnt/host/c/My Films") == @"C:\My Films" && SetupHelper.Shown("/host_mnt/e") == @"E:\" && SetupHelper.Shown("/srv/films") == "/srv/films" && SetupHelper.Shown("/run/desktop/mnt/host/wsl/x") == "/run/desktop/mnt/host/wsl/x");
+        Check("...and can be said each way to Docker", SetupHelper.Ways("D:/My Films/a").SequenceEqual(new[] { @"D:\My Films\a", "/run/desktop/mnt/host/d/My Films/a", "/host_mnt/d/My Films/a" }) && SetupHelper.Ways("/srv/x").SequenceEqual(new[] { "/srv/x" }));
         string lib = Path.Combine(root, "films"), film = Path.Combine(lib, "a", "Film.mkv"), other = Path.Combine(root, "other");
         Directory.CreateDirectory(Path.GetDirectoryName(film)); Directory.CreateDirectory(other);
         File.WriteAllText(film, "x"); File.WriteAllText(Path.Combine(other, "x.mkv"), "x");

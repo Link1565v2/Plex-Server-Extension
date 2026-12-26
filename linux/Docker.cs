@@ -45,6 +45,14 @@ public class Docker : IDisposable
         throw new BackupException("Docker said: " + said.Trim());
     }
 
+    /// <summary>What Docker runs on: Docker Desktop keeps it in a small Linux of its own, on Windows, Mac or Linux.</summary>
+    public (bool desktop, bool windows) On()
+    {
+        var i = JsonNode.Parse(Do(HttpMethod.Get, "/info"));
+        bool desktop = (i["OperatingSystem"]?.GetValue<string>() ?? "").StartsWith("Docker Desktop");
+        return (desktop, desktop && (i["KernelVersion"]?.GetValue<string>() ?? "").Contains("microsoft", StringComparison.OrdinalIgnoreCase));
+    }
+
     static string E(string s) => Uri.EscapeDataString(s);
     public JsonArray All() => JsonNode.Parse(Do(HttpMethod.Get, "/containers/json?all=1")).AsArray();
     /// <summary>Null when there's no such container.</summary>

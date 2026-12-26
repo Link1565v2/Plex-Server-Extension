@@ -5,13 +5,17 @@ when asked, and clears away old ones. [Stereo Sound](#stereo-sound) gives films 
 Restoring, and stopping and starting Plex, are only on Windows so far.
 
 > [!NOTE]
-> StormKeeper is developed for Windows first, and this version has only been tested on Debian (12 and 13, x64). It may well work on
+> StormKeeper is developed for Windows first, and this version has only been tested on Debian (12 and 13, x64), and in Docker Desktop on
+> Windows 11 with a small library. It may well work on
 > others, but nobody has checked. If anything goes wrong, please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues): say which Linux and version it is, whether Plex
 > is installed or in Docker, and what StormKeeper's log says (`stormkeeper log`, or `docker logs stormkeeper`). Take out anything
 > private first.
 
 - [Plex is installed on the machine](#plex-installed-on-the-machine) (the .deb or .rpm from Plex): StormKeeper is installed beside it, as a service.
-- [Plex is in Docker](#plex-in-docker): StormKeeper is a container beside it.
+- [Plex is in Docker](#plex-in-docker), on Linux or [on Windows](#docker-desktop-on-windows): StormKeeper is a container beside it.
+
+**Use the one that matches Plex.** The Docker version is only for a Plex that's in Docker too: with a Plex that's installed, install
+StormKeeper. For a Plex installed on Windows, that's [StormKeeper for Windows](../README.md#get-started).
 
 # Plex installed on the machine
 
@@ -46,15 +50,14 @@ Tested on Debian 12 and 13 (x64) with Plex's own .deb. Not yet on Ubuntu, ARM64,
 
 # Plex in Docker
 
-There's no ready-made image yet. From the top of the repository:
+Only for a Plex that's in Docker too. If Plex is installed, [install StormKeeper](#plex-installed-on-the-machine) instead.
 
-    docker build -f linux/Dockerfile -t stormkeeper .
-
-That needs Docker's buildx, which comes with Docker's own packages; some distributions have it as a package of its own.
+The image is `ghcr.io/link1565v2/stormkeeper`, for x64 and ARM64, made with each release. `latest` is the newest, and each version has
+its own too, such as `:1.17.0`.
 
 ## Setting it up
 
-    docker run --rm -it -p 8771:8770 -v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro stormkeeper setup
+    docker run --rm -it -p 8771:8770 -v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro ghcr.io/link1565v2/stormkeeper setup
 
 Open `http://<the server>:8771` and enter the code it shows. It finds Plex's container, lets you choose where backups go, checks
 that the folders can be read and written, asks your language and which folders of films Stereo Sound may change (none, unless
@@ -68,6 +71,27 @@ Plex's own container is only looked at, never changed or restarted.
 Then open StormKeeper, on port 8770 unless you chose another, and choose a password. The code it asks for is on the setup's last
 step and in StormKeeper's log (`docker logs stormkeeper`). The page is plain HTTP: to use it from outside your own network, put it
 behind a reverse proxy with HTTPS.
+
+**To update,** get the new image and run the setup again. Settings, password and backups stay:
+
+    docker pull ghcr.io/link1565v2/stormkeeper
+
+If you used the Compose file, it's `docker compose pull`, then `docker compose up -d`.
+
+## Docker Desktop on Windows
+
+For a Plex that runs in Docker Desktop. **If Plex is installed on Windows itself, this isn't for you:** use
+[StormKeeper for Windows](../README.md#get-started), which does more. In PowerShell:
+
+    docker run --rm -it -p 8771:8770 -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/link1565v2/stormkeeper setup
+
+Then open `http://localhost:8771` and carry on as above. What's different:
+
+- **Backups go in a folder of Windows'**, such as `D:\Backups\Plex`. Type where it is: there's no Browse here. If the folder isn't there, it's made.
+- **Plex's `/config`** can be in a Docker volume or a folder of Windows'. If StormKeeper can't tell from there whether Plex is using its
+  database, it says so, and makes no backup rather than one that might not be sound.
+- **Stereo Sound** works on films in folders of Windows' too.
+- It runs while Docker Desktop does.
 
 ## How it's attached
 
@@ -92,6 +116,12 @@ StormKeeper's container borrows Plex's folders with `volumes_from`, read only, a
 **Backups hold Plex's sign-in**, as Plex's own folder does, so keep them where only you can read them.
 
 Your films can only be read too, but for the folders ticked in the setup for [Stereo Sound](#stereo-sound).
+
+**To build the image yourself,** from the top of the repository: `docker build -f linux/Dockerfile -t stormkeeper .`, then use `stormkeeper` for the
+image's name above. That needs Docker's buildx, which comes with Docker's own packages; some distributions have it as a package of its own.
+
+**What's in it:** StormKeeper, .NET, and Ubuntu's own packages, FFmpeg among them, which is under the GNU GPL. `/licences/SOURCES.txt` in
+the image says where the source of each is, in exactly the version that's there: `docker run --rm --entrypoint cat ghcr.io/link1565v2/stormkeeper /licences/SOURCES.txt`.
 
 Forgotten the password? `docker exec stormkeeper /app/StormKeeper reset-password`, then restart the container.
 

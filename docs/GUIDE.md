@@ -3,7 +3,7 @@
 # StormKeeper for Plex Media Server: The Full Guide
 
 New here? [Get started](../README.md) is the short version. For Linux, see [StormKeeper on Linux](../linux/README.md).
-This guide is about the Windows version. Found a problem in either? Please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues).
+This guide is about the Windows version, for a Plex that's installed on Windows. If Plex is in Docker, also on Windows, use [the Docker version](../linux/README.md#plex-in-docker). Found a problem in either? Please [report it](https://github.com/Link1565v2/StormKeeper-Public/issues).
 
 A small Windows tray app that runs beside Plex Media Server. It backs Plex up on a schedule, with no Task Scheduler or
 scripts to set up, adds clear-voiced stereo sound to films and episodes, and can keep Plex running. It works with
@@ -184,6 +184,8 @@ Settings, what's happened so far and the log are in `%LOCALAPPDATA%\Plex Backup`
 - The .NET Desktop Runtime the setup offers is the one in `tools\dotnet.iss`: its version, address and SHA-256. `publish.ps1` won't build a
   release unless that's Microsoft's newest; `tools\dotnet_runtime.ps1 -Update` writes the newest there, once its SHA-512 and Microsoft's
   signature are right. The Linux downloads have .NET inside, which comes from the SDK that builds them: a release needs it to be that same version. To move to a later .NET, change `DotNetMajor` there first, and `TargetFramework` in the project.
+- Publishing a release also starts `.github/workflows/docker-image.yml` on GitHub: it builds the Docker image for x64 and ARM64, tries each on
+  its own kind of machine, and puts them on ghcr.io. A pre-release becomes `beta`, not `latest`. Run by hand, it builds and tries without publishing.
 - Releases are signed with `private\release-signing\plex-server-extension-release-key.pem`, which isn't in git. **Keep a copy of it somewhere
   safe**: without it no installed copy would take another update. Without the key there's no release.
 - `tools\make_brand.ps1` draws the icon and everything in `branding`, to go with StormAmp's.
